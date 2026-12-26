@@ -37,12 +37,18 @@ Exit codes: 0 admit, 1 reject, 2 usage or malformed input, 3 inconclusive. A cal
 runs the runner once per rep and writes merged outcomes. Runner non-zero exit, timeout, an unknown id, or a missing id is an error (exit 2), and
 `O` is not written. Writes are atomic.
 
-`clsrsi wake --probes P --incumbent O --candidate O [--kind text|code] [--baseline O] [--gmin 1]`
+`clsrsi wake --probes P --incumbent O --candidate O [--kind text|code|refactor] [--baseline O] [--gmin 1] [--code-gain 0.08] [--prior P0]`
 uses only `failure` and `solved` tasks.
 - fixed = incumbent fail and candidate pass; broke = incumbent pass and candidate fail. Admit when `fixed - broke >= gmin`.
 - `--kind text` (default) counts only pairs with `applied` true. `--kind code` counts every pair and must also raise the pass rate by at least
-  0.08 over `--baseline` (the text-only candidate's outcomes), or over the incumbent when there is no baseline.
-- Inconclusive when there is no `failure` task or no `solved` task: with no solved tasks nothing can be seen to break.
+  `--code-gain` over `--baseline` (the text-only candidate's outcomes), or over the incumbent when there is no baseline. The 0.08 default is the
+  paper's, for small noisy probe sets; use 0 when the runner is deterministic.
+- `--kind refactor` is for an edit that claims no fix (a cleanup, a shorter rule). It counts every pair and is admitted when it breaks nothing
+  (`broke` empty). It needs `solved` tasks but no `failure` tasks.
+- `--prior P0` is the probe file from before the edit. An edit may add probes, not remove them: any `failure` or `solved` id in P0 that is missing
+  from P is a reject, listed in `dropped`. Without this an edit can pass by deleting the cases it breaks.
+- More broken than fixed is always a reject, even when a split is missing.
+- Otherwise inconclusive when there is no `solved` task (nothing can be seen to break) or, for text and code, no `failure` task.
 - With `--rho R`, also report `null_gain`, the net gain an edit with no effect is expected to show because probes were picked by the incumbent's
   results: `(R/2) * (n_failure/(1-p) - n_solved/p)`, where `--pass-rate p` is the incumbent's overall pass rate. Reported, not gated. Needs both options.
 
@@ -63,6 +69,10 @@ skill) when removing it loses at least one task net; otherwise reject (drop it).
 
 `clsrsi trial wake|sleep --probes P --runner CMD --old H --new H --dir D [gate options] [--reps N]` does run, run, gate in one call and leaves
 `incumbent.jsonl`, `candidate.jsonl` and `verdict.json` in D. In sleep mode without `--rho` it runs the incumbent a second time and measures rho.
+
+## Extra tests this contract needs
+`--prior` with a dropped id rejects and lists it; a net loss with no `failure` tasks is exit 1, not 3; `refactor` admits at 0 fixed / 0 broke, and
+rejects at 3 fixed / 1 broke; `--kind code --code-gain 0` admits at net 1 of 100.
 
 ## Rules for all gates
 - Pairs match on (id, rep). Both sides must hold the same keys for the tasks used, and every task used must be in the probe file; otherwise exit 2.
