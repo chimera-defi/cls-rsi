@@ -362,8 +362,8 @@ def cmd_sleep(a):
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
     elif not pairs:
         v.update(decision="inconclusive", reason="no held-out tasks")
-    elif rejected:
-        v.update(decision="reject", reason="source %s net %d below margin %d"
+    elif rejected is not None:
+        v.update(decision="reject", reason="source %r net %d below margin %d"
                  % (rejected, sources[rejected]["net"], -sources[rejected]["margin"]))
     else:
         if a.mode == "promote":
