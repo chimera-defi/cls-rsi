@@ -126,7 +126,7 @@ We run a group of coding agents every day, with several loops that edit their in
 
 | Loop | What it edits | What decided before | Now |
 |---|---|---|---|
-| Message checker: rules that catch unclear or risky agent messages | rule code | its unit tests | `clsrsi` trial built, waiting for review |
+| Message checker: rules that catch unclear or risky agent messages | rule code | its unit tests | `clsrsi` wake gate, run on every commit that changes the rules |
 | Notes pass, several times a day | memory notes and start-up instructions | limits on size, a secret scan, and "nobody else changed the file" | unchanged; no before/after test yet |
 | Review of past sessions | playbooks and instruction cards | the same limits, at most 6 files and 8 added lines each | next trial |
 | Desk and clean-up reviews | nothing, they report | a person or an owning agent | no gate needed |
