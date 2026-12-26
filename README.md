@@ -18,7 +18,8 @@ obvious fix, flagging any "by", "before" or "due", catches all three:
 
 ```sh
 cd examples/deadline
-python3 ../../clsrsi.py trial wake --probes probes.jsonl --runner "python3 runner.py" --old old.txt --new broad.txt --dir out/broad-wake
+python3 ../../clsrsi.py trial wake --probes probes.jsonl --runner "python3 runner.py" \
+  --old old.txt --new broad.txt --dir out/broad-wake
 ```
 
 The verdict, with the input hashes and some fields left out:
@@ -33,15 +34,7 @@ flagged as deadlines. A loop that only re-runs the failures would have kept this
 
 ## Two gates
 
-```mermaid
-flowchart TD
-  E[proposed edit] --> W{"wake gate:<br/>fixes more than it breaks?"}
-  W -- no --> X[reject]
-  W -- yes --> K[keep the edit]
-  K -. to make it always-on .-> S{"sleep gate:<br/>holds up on unseen tasks?"}
-  S -- no --> N[leave it out of the core]
-  S -- yes --> C[add it to the core]
-```
+<img src="docs/gates.svg" width="400" alt="A proposed edit goes to the wake gate: kept if it fixes more than it breaks, otherwise rejected. To make a kept edit always-on it must also pass the sleep gate on held-out tasks.">
 
 | Gate | Question | Tasks | Keeps the edit when |
 |---|---|---|---|
