@@ -128,7 +128,8 @@ We run a group of coding agents every day, with several loops that edit their in
 |---|---|---|---|
 | Message checker: rules that catch unclear or risky agent messages | rule code | its unit tests | `clsrsi` wake gate, run on every commit that changes the rules |
 | Notes pass, several times a day | memory notes and start-up instructions | limits on size, a secret scan, and "nobody else changed the file" | unchanged; no before/after test yet |
-| Review of past sessions | playbooks and instruction cards | the same limits, at most 6 files and 8 added lines each | next trial |
+| Review of past sessions | playbooks and instruction cards | the same limits, at most 6 files and 8 added lines each | unchanged |
+| Rewriting notes as shared rules | rule texts many agents read | the editor's judgement | a test on held-out questions, judged by the `clsrsi` sleep gate; run by hand so far |
 | Desk and clean-up reviews | nothing, they report | a person or an owning agent | no gate needed |
 
 **What we tried first.** An earlier script of ours counted fixes and breaks for one loop. `clsrsi` replaces it with one file format for any loop.
@@ -137,11 +138,28 @@ We run a group of coding agents every day, with several loops that edit their in
 oldest (no labels yet), and rejected 1: an edit that fixed nothing, broke 25 cases and had dropped 94 test messages. That edit had been reverted by hand 16 hours later. The checker gives the same answer every
 time, so this says nothing about noise.
 
+**Second trial, on prose.** We took 12 notes that record past corrections from the person in charge and had 84 multiple-choice situations written from them: similar cases, the same
+lesson in another field, and look-alikes where the lesson should not apply. A cheap model (Claude Haiku 5.5) answered each one 4 times with each version of the text.
+
+| Text the model was given | Right | Tokens per question |
+|---|---|---|
+| nothing | 75% | 282 |
+| the 12 original notes | 97% | 1,502 |
+| the same lessons as 12 general rules | 97% | 809 |
+| all 12 squeezed into one card | 92% | 462 |
+
+- General rules taught as well as the full notes (difference +0.3 points, 95% interval −1.5 to +2.1) at about half the tokens. The single card was worse (−4.5 points, −7.4 to −1.5).
+- Four of the 12 lessons were answered right every time with no text at all. On these questions the model already does them.
+- The sleep gate rejected a deliberately damaged version (158 right down to 147, of 168). Of two automatic repairs of the card, tested on the held-out half, it kept one (155 to 158) and rejected the other
+  (143 to 147), because that one lost ground on the similar cases.
+- One run is not enough here either: a text compared with another run of itself was kept only 6 to 8 times in 12.
+- Limits: 12 notes, one cheap model, multiple choice, and questions a model wrote from the same notes. It shows that a text can teach a lesson, not that agents behave better at work. The questions stay private.
+
 **What we learned**
 - An edit can pass by deleting the tests it breaks. That is why `--prior` exists; the paper does not cover it.
 - Noise differs widely between jobs. Two runs of one agent setup disagreed on 5.6% of 216 tasks, and of another on 44% of 16. At the second level a single run can give either verdict.
 - Limits on file count and size stop big accidents. They cannot tell a good edit from a bad one.
-- Instructions in prose are the hard case, because there is no ready-made pass or fail. Our plan is to turn past corrections from the person in charge into labelled tasks.
+- Instructions in prose have no ready-made pass or fail. Past corrections can be turned into questions, but check the answer key: one question writer had 18 of 28 answers wrong, found by a second model answering blind.
 - Cheap models made good first readers but not final ones. In the table above, they had the wrong line or licence for 3 projects and left out something material for most others, so every row was checked again.
 
 ## What the CLS-RSI paper leaves open
@@ -161,7 +179,7 @@ time, so this says nothing about noise.
 3. **Limit breaks as well as the net count**, with protected tasks that veto.
 4. **Compare with a fixed starting version**, so small allowed losses cannot add up.
 5. **Gate merged edits together**, and keep the rejected ones on file.
-6. **Try it on a prose loop**, with tasks made from past corrections. This is the real test of whether the method helps outside code.
+6. **Try it on real work in a prose loop.** The question test above is a first step; the open question is whether agents then need fewer corrections.
 7. **Charge for length**, once the first six are settled.
 
 Items 1 and 2 need no change to the tool today. For 1, run `clsrsi trial wake` several times and keep the edit only if every run exits 0; `--reps` is different, it pools all
