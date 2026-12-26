@@ -51,7 +51,6 @@ task fixed and broken.
 If the same harness can score differently on two runs, use `--reps`. The sleep gate measures that noise itself, or takes it as `--rho`.
 
 [SPEC.md](SPEC.md) has the full contract, including code edits, refactors, re-testing a skill by removing it, and the three places it goes beyond the paper.
-[RESEARCH.md](RESEARCH.md) covers related work and what could come next.
 
 ## Limits
 
