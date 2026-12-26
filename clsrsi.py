@@ -79,6 +79,9 @@ def index_outcomes(recs, path):
             raise CliError("%s: rep must be an int" % path)
         if (o["id"], rep) in idx:
             raise CliError("%s: duplicate outcome %s#%d" % (path, o["id"], rep))
+        outcome_pass(o)
+        outcome_tokens(o)
+        as_bool(o.get("applied", True), "applied")
         idx[(o["id"], rep)] = o
     return idx
 
@@ -93,7 +96,7 @@ def outcome_tokens(o):
     t = o.get("tokens")
     if t is None:
         return None
-    if isinstance(t, bool) or not isinstance(t, (int, float)):
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t):
         raise CliError("tokens must be a number")
     return float(t)
 
@@ -135,6 +138,9 @@ def evaluate(pairs, use):
         elif ip and not cp:
             broke.append((p["id"], i.get("rep", 0)))
     return fixed, broke, errors, n
+
+def canon(x):
+    return json.dumps(x, sort_keys=True)  # in Python 1 == True == 1.0; as JSON they differ
 
 def sha(path):
     h = hashlib.sha256()
@@ -217,11 +223,14 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
 def cmd_run(a):
     return do_run(a.probes, a.harness, a.runner, a.out, a.split, a.reps, a.timeout)
 
-def _code_gain(inc, cand, baseline, pairs, use):
+def _code_gain(pids, baseline, pairs, use):
     keys = [(p["id"], i.get("rep", 0)) for p, i, c in pairs if use(p, i, c)]
     cp = sum(1 for p, i, c in pairs if use(p, i, c) and outcome_pass(c))
     if baseline:
         base = index_outcomes(load_jsonl(baseline), baseline)
+        extra = {i for i, _ in base} - pids
+        if extra:
+            raise CliError("outcome id %s not in probe file" % min(extra))
         bp = 0
         for k in keys:
             if k not in base:
@@ -237,6 +246,8 @@ def _code_gain(inc, cand, baseline, pairs, use):
 def cmd_wake(a):
     if not math.isfinite(a.code_gain):
         raise CliError("code gain must be a number")
+    if (a.rho is None) != (a.pass_rate is None):
+        raise CliError("--rho and --pass-rate go together")
     if a.rho is not None and not 0 <= a.rho <= 1:
         raise CliError("rho must be in [0, 1]")
     if a.pass_rate is not None and not 0 < a.pass_rate < 1:
@@ -260,7 +271,7 @@ def cmd_wake(a):
     if a.prior:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
         dropped = [p["id"] for p in load_probes(a.prior) if p["split"] in ("failure", "solved")
-                   and (p["id"] not in cur or cur[p["id"]]["input"] != p["input"])]
+                   and (p["id"] not in cur or canon(cur[p["id"]]["input"]) != canon(p["input"]))]
     if dropped:
         v.update(decision="reject", reason="prior probes dropped or changed: %s" % ",".join(dropped), dropped=dropped)
     elif errors:
@@ -278,7 +289,7 @@ def cmd_wake(a):
         ok = net >= a.gmin
         reason = "net %d vs gmin %d" % (net, a.gmin)
         if ok and a.kind == "code":
-            gain = _code_gain(inc, cand, a.baseline, pairs, use)
+            gain = _code_gain({p["id"] for p in probes}, a.baseline, pairs, use)
             v["pass_gain"] = gain
             if gain < a.code_gain:
                 ok, reason = False, "pass gain %.4f below %.4f" % (gain, a.code_gain)

@@ -338,6 +338,28 @@ class TestSafeFailure(Base):
             self.assertEqual(r.returncode, 2, extra)
             self.assertNotIn("Traceback", r.stderr)
 
+    def test_malformed_applied_is_exit_2_in_every_gate(self):
+        inc, cand = self.pair(cand=[{"id": "f1", "pass": True, "applied": "yes"}, {"id": "s1", "pass": True}])
+        for kind in ("text", "code", "refactor"):
+            self.assertEqual(self.wake(self.probes(), inc, cand, "--kind", kind).returncode, 2, kind)
+        held = self.probes("held.jsonl", [{"id": "f1", "split": "heldout"}, {"id": "s1", "split": "heldout"}])
+        r = run_cli("sleep", "--rho", "0", "--probes", held, "--incumbent", inc, "--candidate", cand)
+        self.assertEqual(r.returncode, 2)
+
+    def test_prior_input_compares_as_json(self):
+        rows = lambda x: [{"id": "f1", "split": "failure", "input": x}, {"id": "s1", "split": "solved"}]
+        r = self.wake(self.probes(rows=rows(True)), *self.pair(), "--prior", self.probes("prior.jsonl", rows(1)))
+        self.assertEqual(r.returncode, 1, r.stderr)
+
+    def test_rho_and_pass_rate_go_together(self):
+        for extra in (("--rho", "0.1"), ("--pass-rate", "0.8")):
+            self.assertEqual(self.wake(self.probes(), *self.pair(), *extra).returncode, 2, extra)
+
+    def test_baseline_with_unknown_task_is_exit_2(self):
+        base = self.out("base.jsonl", [{"id": "f1", "pass": False}, {"id": "s1", "pass": True}, {"id": "zz", "pass": True}])
+        r = self.wake(self.probes(), *self.pair(), "--kind", "code", "--baseline", base)
+        self.assertEqual(r.returncode, 2)
+
     def test_null_gain(self):
         r = self.wake(self.probes(), *self.pair(), "--rho", "0.1", "--pass-rate", "0.8")
         self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
