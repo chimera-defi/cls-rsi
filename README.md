@@ -36,7 +36,7 @@ A loop that only re-runs the failures would have kept both.
    {"id": "t1", "split": "failure", "input": "..."}
    ```
 2. Write a runner: any command that reads `$CLSRSI_HARNESS` and `$CLSRSI_PROBES`, and writes one result per task to `$CLSRSI_OUT`.
-   [`examples/deadline/runner.py`](examples/deadline/runner.py) is 16 lines. A runner that calls an agent has the same shape.
+   [`examples/deadline/runner.py`](examples/deadline/runner.py) is a complete one. A runner that calls an agent has the same shape.
    ```json
    {"id": "t1", "pass": true, "tokens": 1234}
    ```
