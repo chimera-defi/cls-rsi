@@ -27,7 +27,8 @@ often in each direction. Both sides are run fresh.
 
 At the paper's noise level, one wake comparison lets through about four useless edits in ten, and the sleep gate stops fewer than half of those. Asking for
 four passes in a row cuts it to 2%, but an edit that truly fixes three tasks then gets through only 75% of the time. Picking the tasks by the old
-version's stored results shifts these odds, usually in the edit's favour when most of the tasks are past failures; `--rho` with `--pass-rate` estimates by how much.
+version's stored results shifts these odds, in the edit's favour when the share of past failures among them is higher than
+the harness's usual failure rate. `--rho` with `--pass-rate` estimates the net gain to expect from that alone.
 
 <details><summary>The calculation</summary>
 
@@ -55,7 +56,7 @@ tasks that passed before and fail now, beyond their effect on the total score.
 
 | Project | Keeps an edit when | Acts on breaks | Allows for run-to-run noise | Licence |
 |---|---|---|---|---|
-| [GRASP](https://github.com/jomoll/GRASP/blob/9d7d125a3e9b46ed591692475eb07aff4ae67d34/grasp/cycle.py#L788) | fixes minus breaks (less a charge for invalid actions) beats the re-run old version, and it breaks no more than the old version does | yes | no | MIT |
+| [GRASP](https://github.com/jomoll/GRASP/blob/9d7d125a3e9b46ed591692475eb07aff4ae67d34/grasp/cycle.py#L788) | fixes minus breaks (less a charge for newly broken tasks that end in an invalid action) beats the re-run old version, and it breaks no more than the old version does | yes | no | MIT |
 | [SkillEvoReg](https://github.com/koenshen/SkillEvoReg/tree/c64ae9ad7476c7bcb9b1e93d00cb491cd9a001ef) | validation does not fall, gain exceeds a charge for added length, and no counterexample breaks | yes | optional repeats, off by default | none |
 | [SRT](https://github.com/xinjian-Yi/SRT/blob/23a3e332b6c5ca83e26cc002850edf0d3ee936f1/SRT/srt/srt/controller.py#L131) | the skill's frozen test suite passes; otherwise up to 3 repairs. A new skill has no suite and goes in untested | yes, for changed skills | no | none |
 | [Harness-Continual-Learning](https://github.com/RL-MIND/Harness-Continual-Learning/blob/692abf1/hcl/optimizer.py#L377) | enough new tasks solved, and old tasks forgotten within a budget (default zero) | yes | no | MIT |
@@ -69,7 +70,7 @@ tasks that passed before and fail now, beyond their effect on the total score.
 | [ACE](https://github.com/ace-agent/ace/blob/82709de/ace/ace.py#L781) | always, during a run; the final playbook is the one with the best validation accuracy | no | no | Apache-2.0 |
 | [FlashRSI](https://github.com/RUC-NLPIR/FlashRSI/blob/c50a63f/flashrsi/core/algorithm.py#L161) (its ACE and AIDE2 only) | the best mean score on the development set | no | AIDE2 averages two runs | Apache-2.0 |
 | [Meta-Harness](https://github.com/stanford-iris-lab/meta-harness/blob/58628b7/template/meta_harness.py#L82) | it runs; all valid versions stay in a ranked list | no | no | MIT |
-| [ADAS](https://github.com/ShengranHu/ADAS/blob/2702bee/_mmlu/search.py#L236) | always; every candidate that produced a result goes into an archive | no | reports an interval, does not use it | Apache-2.0 |
+| [ADAS](https://github.com/ShengranHu/ADAS/blob/2702bee/_mmlu/search.py#L236) | always; the final candidate goes into an archive once it has a result | no | reports an interval, does not use it | Apache-2.0 |
 
 The authors' own [CLS-RSI repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder, so there was no code to compare with. Projects with no licence can be read but not copied.
 
