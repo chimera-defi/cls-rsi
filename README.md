@@ -1,0 +1,67 @@
+# clsrsi
+
+A small gate for agents that edit their own prompts, skills, rules or code. Before an edit is kept, clsrsi compares the old and new harness
+task by task and counts what the edit **broke**, not just what it fixed.
+
+It is a minimal implementation of the two gates in [CLS-RSI (arXiv 2612.35114)](https://arxiv.org/abs/2612.35114): one Python file, standard
+library only. It is independent work, not the authors' code (their [repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder README on 26 December 2026).
+
+| Gate | Question | Tasks | Keeps the edit when |
+|---|---|---|---|
+| `wake` | May this edit go in? | recent failures and recently solved tasks | it fixes more than it breaks |
+| `sleep` | May this rule go into the always-on core? | held-out tasks | no source of tasks loses more than re-run noise, and the total does not fall (or it costs no more tokens) |
+
+## Try it
+
+Needs Python 3.10 or later, no install and no API key.
+
+```sh
+git clone https://github.com/chimera-defi/cls-rsi && cd cls-rsi
+sh examples/deadline/run.sh
+```
+
+The harness in this example is a list of patterns that should spot messages stating a deadline. It misses three. Two edits each fix all three:
+
+| Edit | Adds | Wake gate | Sleep gate |
+|---|---|---|---|
+| `broad.txt` | flag any "by", "before" or "due" | fixes 3, breaks 3: **reject** | fixes 2, breaks 5: **reject** |
+| `narrow.txt` | "by tomorrow", "before noon", "due 5 …" | fixes 3, breaks 0: **admit** | fixes 2, breaks 0: **admit** |
+
+A loop that only re-runs the failures would have kept both.
+
+## Use it on your own loop
+
+1. Write a probe file, one task per line. `split` is `failure`, `solved` or `heldout`; `input` is whatever your runner needs.
+   ```json
+   {"id": "t1", "split": "failure", "input": "..."}
+   ```
+2. Write a runner: any command that reads `$CLSRSI_HARNESS` and `$CLSRSI_PROBES`, and writes one result per task to `$CLSRSI_OUT`.
+   [`examples/deadline/runner.py`](examples/deadline/runner.py) is a complete one. A runner that calls an agent has the same shape.
+   ```json
+   {"id": "t1", "pass": true, "tokens": 1234}
+   ```
+3. Gate the edit:
+   ```sh
+   python3 clsrsi.py trial wake --probes probes.jsonl --runner "python3 runner.py" --old v1 --new v2 --dir out
+   ```
+
+Exit code 0 means keep the edit, 1 reject, 2 bad input, 3 not enough evidence. Keep an edit only on 0. The verdict is one JSON object naming every
+task fixed and broken.
+
+If the same harness can score differently on two runs, use `--reps`. The sleep gate measures that noise itself, or takes it as `--rho`.
+
+[SPEC.md](SPEC.md) has the full contract, including code edits, refactors, re-testing a skill by removing it, and the three places it goes beyond the paper.
+
+## Limits
+
+- It needs tasks with a pass or fail answer. It does not write edits, choose tasks or schedule anything.
+- Small probe sets give weak evidence. With 8 tasks, one lucky re-run can decide a verdict.
+- Probes picked because the old harness failed them flatter any edit, even one that does nothing. `--rho` with `--pass-rate` reports the size of that effect.
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tests
+```
+
+MIT licence.

@@ -6,6 +6,8 @@ The gates follow section 3 of CLS-RSI (arXiv 2612.35114). This is an independent
 
 Python 3.10+, standard library only, one module `clsrsi.py`, tests with `unittest`.
 
+Beyond the paper: `--prior` (an edit may not delete or rewrite the tasks that judge it), `--kind refactor`, and a settable `--code-gain`.
+
 ## Files
 
 **Probe set** (JSON Lines), one task per line:
@@ -28,6 +30,7 @@ Python 3.10+, standard library only, one module `clsrsi.py`, tests with `unittes
 **Verdict** (one JSON object, on stdout and to `--out FILE`):
 `{"clsrsi": 1, "gate": "wake", "decision": "admit", "reason": "...", "fixed": [ids], "broke": [ids], "net": 2, "n": 16,
 "negative_flip_rate": 0.06, "inputs": {"probes": sha256, "incumbent": sha256, "candidate": sha256}, ...gate fields}`
+`negative_flip_rate` is `broke / n`.
 
 Exit codes: 0 admit, 1 reject, 2 usage or malformed input, 3 inconclusive. A caller keeps an edit only on 0.
 
@@ -45,14 +48,15 @@ uses only `failure` and `solved` tasks.
   paper's, for small noisy probe sets; use 0 when the runner is deterministic.
 - `--kind refactor` is for an edit that claims no fix (a cleanup, a shorter rule). It counts every pair and is admitted when it breaks nothing
   (`broke` empty). It needs `solved` tasks but no `failure` tasks.
-- `--prior P0` is the probe file from before the edit. An edit may add probes, not remove them: any `failure` or `solved` id in P0 that is missing
-  from P is a reject, listed in `dropped`. Without this an edit can pass by deleting the cases it breaks.
+- `--prior P0` is the probe file from before the edit. An edit may add probes, not remove or rewrite them: any `failure` or `solved` id in P0
+  that is missing from P, or has a different `input` there, is a reject, listed in `dropped`. Without this an edit can pass by deleting the cases it breaks.
 - More broken than fixed is always a reject, even when a split is missing.
 - Otherwise inconclusive when there is no `solved` task (nothing can be seen to break) or, for text and code, no `failure` task.
 - With `--rho R`, also report `null_gain`, the net gain an edit with no effect is expected to show because probes were picked by the incumbent's
   results: `(R/2) * (n_failure/(1-p) - n_solved/p)`, where `--pass-rate p` is the incumbent's overall pass rate. Reported, not gated. Needs both options.
 
-`clsrsi noise --a O --b O` prints `{"rho": disagreements/n, "n": n}` from two runs of one unchanged harness.
+`clsrsi noise --a O --b O` prints `{"rho": disagreements/n, "n": n}` from two runs of one unchanged harness. Attempts not scored in both runs are left out;
+if none is left it is exit 2.
 
 `clsrsi sleep --probes P --incumbent O --candidate O --rho R [--mode promote|add|edit] [--seen P2 ...]`
 uses only `heldout` tasks and counts every pair, applied or not, because an always-on rule acts on every task.
@@ -62,20 +66,17 @@ uses only `heldout` tasks and counts every pair, applied or not, because an alwa
 - A token comparison needs `tokens` on every counted pair on both sides; otherwise it counts as "not cheaper" and the verdict says so.
 - `--seen` names probe files already used by a wake gate or shown to the edit writer. Any held-out id found there is exit 2.
 - No held-out task is inconclusive.
-- Verdict lists `sources: {c: {fixed, broke, net, n, margin}}`, `rho`, `tokens`.
+- Verdict lists `sources: {c: {fixed, broke, net, n, margin}}` (counts), `rho`, `tokens`.
 
 `clsrsi replicate --with O --without O` re-tests an admitted skill: `without` is the same harness minus the skill, on tasks that loaded it. Admit (keep the
-skill) when removing it loses at least one task net; otherwise reject (drop it).
+skill) when removing it loses at least one task net; otherwise reject (drop it). No tasks at all is inconclusive.
 
-`clsrsi trial wake|sleep --probes P --runner CMD --old H --new H --dir D [gate options] [--reps N]` does run, run, gate in one call and leaves
+`clsrsi trial wake|sleep --probes P --runner CMD --old H --new H --dir D [gate options] [--reps N]` does run, run, gate in one call, on that gate's splits only, and leaves
 `incumbent.jsonl`, `candidate.jsonl` and `verdict.json` in D. In sleep mode without `--rho` it runs the incumbent a second time and measures rho.
 
-## Extra tests this contract needs
-`--prior` with a dropped id rejects and lists it; a net loss with no `failure` tasks is exit 1, not 3; `refactor` admits at 0 fixed / 0 broke, and
-rejects at 3 fixed / 1 broke; `--kind code --code-gain 0` admits at net 1 of 100.
-
 ## Rules for all gates
-- Pairs match on (id, rep). Both sides must hold the same keys for the tasks used, and every task used must be in the probe file; otherwise exit 2.
+- Pairs match on (id, rep). Both sides must hold the same keys for the tasks used, every task in the gate's splits needs an outcome,
+  and every outcome must be in the probe file; otherwise exit 2.
 - If either side of a pair has `error`, the gate is inconclusive and lists the ids in `errors`.
 - With reps > 1 each (id, rep) is one pair, `n` counts pairs, and `fixed`/`broke` list ids as `id#rep`.
 - Booleans other than true/false/1/0, NaN, duplicate keys and rho outside [0, 1] are exit 2 with one plain line on stderr, never a traceback.
