@@ -6,6 +6,7 @@ import json
 import math
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -209,12 +210,31 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             if not parts:
                 raise CliError("empty runner")
             try:
-                cp = subprocess.run(parts, env=env, stdin=subprocess.DEVNULL, timeout=timeout,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            except subprocess.TimeoutExpired:
-                raise CliError("runner timed out")
+                cp = subprocess.Popen(parts, env=env, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      start_new_session=True)
             except OSError as e:
                 raise CliError("runner failed: %s" % e)
+
+            def kill_group():
+                try:
+                    os.killpg(cp.pid, signal.SIGKILL)
+                except OSError:
+                    try:
+                        cp.kill()
+                    except OSError:
+                        pass
+
+            try:
+                cp.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                kill_group()
+                cp.wait()
+                raise CliError("runner timed out")
+            except BaseException:
+                kill_group()
+                cp.wait()
+                raise
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             if not os.path.exists(ofile):
