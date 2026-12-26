@@ -148,7 +148,7 @@ lesson in another field, and look-alikes where the lesson should not apply. A ch
 | the same lessons as 12 general rules | 97% | 809 |
 | all 12 squeezed into one card | 92% | 462 |
 
-- General rules taught as well as the full notes (difference +0.3 points, 95% interval −1.5 to +2.1) at about half the tokens. The single card was worse (−4.5 points, −7.4 to −1.5).
+- General rules scored about the same as the full notes (difference +0.3 points, 95% interval −1.5 to +2.1) at about half the tokens. The single card was worse (−4.5 points, −7.4 to −1.5).
 - Four of the 12 lessons were answered right every time with no text at all. On these questions the model already does them.
 - The sleep gate rejected a deliberately damaged version (158 right down to 147, of 168). Of two automatic repairs of the card, tested on the held-out half, it kept one (155 to 158) and rejected the other
   (143 to 147), because that one lost ground on the similar cases.
@@ -159,7 +159,8 @@ lesson in another field, and look-alikes where the lesson should not apply. A ch
 - An edit can pass by deleting the tests it breaks. That is why `--prior` exists; the paper does not cover it.
 - Noise differs widely between jobs. Two runs of one agent setup disagreed on 5.6% of 216 tasks, and of another on 44% of 16. At the second level a single run can give either verdict.
 - Limits on file count and size stop big accidents. They cannot tell a good edit from a bad one.
-- Instructions in prose have no ready-made pass or fail. Past corrections can be turned into questions, but check the answer key: one question writer had 18 of 28 answers wrong, found by a second model answering blind.
+- Instructions in prose have no ready-made pass or fail. Past corrections can be turned into questions, but check the answer key: a second model answering blind disagreed with one question writer on 18 of 28,
+  and each time the writer's own explanation supported the second model.
 - Cheap models made good first readers but not final ones. In the table above, they had the wrong line or licence for 3 projects and left out something material for most others, so every row was checked again.
 
 ## What the CLS-RSI paper leaves open
