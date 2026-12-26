@@ -214,6 +214,13 @@ class TestSleep(Base):
         r2 = run_cli("sleep", "--rho", "0.25", "--probes", p, "--incumbent", inc, "--candidate", cand2)
         self.assertEqual(r2.returncode, 1, r2.stderr)
 
+    def test_unnamed_source_is_still_gated(self):
+        p = self.probes(rows=self._held(1, ""))
+        inc = self.out("inc.jsonl", [{"id": "0", "pass": True, "tokens": 10}])
+        cand = self.out("cand.jsonl", [{"id": "0", "pass": False, "tokens": 10}])
+        r = run_cli("sleep", "--rho", "0", "--probes", p, "--incumbent", inc, "--candidate", cand)
+        self.assertEqual(r.returncode, 1, r.stderr)
+
     def test_seen_heldout_is_exit_2(self):
         rows = self._held(1)
         p = self.probes(rows=rows)
