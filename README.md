@@ -1,5 +1,6 @@
 # clsrsi
 
+[![tests](https://github.com/chimera-defi/cls-rsi/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/chimera-defi/cls-rsi/actions/workflows/test.yml)
 [![Paper: arXiv 2612.35114](https://img.shields.io/badge/arXiv-2612.35114-b31b1b.svg)](https://arxiv.org/abs/2612.35114)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
