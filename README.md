@@ -58,6 +58,11 @@ If the same harness can score differently on two runs, use `--reps`. The sleep g
 - Small probe sets give weak evidence. With 8 tasks, one lucky re-run can decide a verdict.
 - Probes picked because the old harness failed them flatter any edit, even one that does nothing. `--rho` with `--pass-rate` reports the size of that effect.
 
+## Research notes
+
+[RESEARCH.md](RESEARCH.md) compares how 15 public projects decide which self-edits to keep, how we run our own loops, and what should come next. Its main
+finding about this tool: one wake comparison on noisy tasks accepts a useless edit about four times in ten, so repeat it.
+
 ## Tests
 
 ```sh
