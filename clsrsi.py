@@ -211,7 +211,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 raise CliError("empty runner")
             try:
                 cp = subprocess.Popen(parts, env=env, stdin=subprocess.DEVNULL,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       start_new_session=True)
             except OSError as e:
                 raise CliError("runner failed: %s" % e)
