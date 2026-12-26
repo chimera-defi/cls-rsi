@@ -1,17 +1,48 @@
 # clsrsi
 
-A small gate for agents that edit their own prompts, skills, rules or code. Before an edit is kept, clsrsi compares the old and new harness
-task by task and counts what the edit **broke**, not just what it fixed.
+[![tests](https://github.com/chimera-defi/cls-rsi/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/chimera-defi/cls-rsi/actions/workflows/test.yml)
+[![Paper: arXiv 2612.35114](https://img.shields.io/badge/arXiv-2612.35114-b31b1b.svg)](https://arxiv.org/abs/2612.35114)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-It is a minimal implementation of the two gates in [CLS-RSI (arXiv 2612.35114)](https://arxiv.org/abs/2612.35114): one Python file, standard
-library only. It is independent work, not the authors' code (their [repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder README on 26 December 2026).
+**A gate for agents that edit their own prompts, skills, rules or code.** Before an edit is kept, clsrsi compares the old and new harness task by
+task and counts what the edit **broke**, not just what it fixed. One Python file, standard library only.
+
+It is an independent implementation of the two gates in the paper [CLS-RSI](https://arxiv.org/abs/2612.35114) (arXiv 2612.35114). We are not its
+authors, and this is not their code (their [repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder README on 26 December 2026).
+Three things go beyond the paper and are ours: `--prior`, `--kind refactor` and a settable `--code-gain`.
+
+## An edit it rejects
+
+The harness in [`examples/deadline`](examples/deadline) is a list of patterns that should spot messages stating a deadline. It misses three. The
+obvious fix, flagging any "by", "before" or "due", catches all three:
+
+```sh
+cd examples/deadline
+python3 ../../clsrsi.py trial wake --probes probes.jsonl --runner "python3 runner.py" \
+  --old old.txt --new broad.txt --dir out/broad-wake
+```
+
+The verdict, with the input hashes and some fields left out:
+
+```json
+{"gate": "wake", "decision": "reject", "reason": "net 0 vs gmin 1",
+ "fixed": ["f1", "f2", "f3"], "broke": ["s3", "s4", "s5"], "net": 0, "n": 8}
+```
+
+The three it broke used to be right: "This song was written by Tom", "We met once before the conference" and "The delay was due to rain" are now
+flagged as deadlines. A loop that only re-runs the failures would have kept this edit.
+
+## Two gates
+
+<img src="docs/gates.svg" width="400" alt="A proposed edit goes to the wake gate: kept if it fixes more than it breaks, otherwise rejected. To make a kept edit always-on it must also pass the sleep gate on held-out tasks.">
 
 | Gate | Question | Tasks | Keeps the edit when |
 |---|---|---|---|
 | `wake` | May this edit go in? | recent failures and recently solved tasks | it fixes more than it breaks |
 | `sleep` | May this rule go into the always-on core? | held-out tasks | no source of tasks loses more than re-run noise, and the total does not fall (or it costs no more tokens) |
 
-## Try it
+## Quick start
 
 Needs Python 3.10 or later, no install and no API key.
 
@@ -20,14 +51,12 @@ git clone https://github.com/chimera-defi/cls-rsi && cd cls-rsi
 sh examples/deadline/run.sh
 ```
 
-The harness in this example is a list of patterns that should spot messages stating a deadline. It misses three. Two edits each fix all three:
+This puts two edits of that harness through both gates. Both fix the three known misses, but only one passes:
 
 | Edit | Adds | Wake gate | Sleep gate |
 |---|---|---|---|
 | `broad.txt` | flag any "by", "before" or "due" | fixes 3, breaks 3: **reject** | fixes 2, breaks 5: **reject** |
 | `narrow.txt` | "by tomorrow", "before noon", "due 5 …" | fixes 3, breaks 0: **admit** | fixes 2, breaks 0: **admit** |
-
-A loop that only re-runs the failures would have kept both.
 
 ## Use it on your own loop
 
