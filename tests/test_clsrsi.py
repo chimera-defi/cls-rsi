@@ -300,22 +300,90 @@ class TestReplicate(Base):
         self.assertEqual(r.returncode, 1, r.stderr)
 
 
-class TestTrial(Base):
-    def test_trial_wake_and_sleep(self):
-        probes = os.path.join(ROOT, "examples", "toy", "probes.jsonl")
-        runner = "python3 " + os.path.join(ROOT, "examples", "toy", "runner.py")
-        old = os.path.join(ROOT, "examples", "toy", "harness_old.txt")
-        new = os.path.join(ROOT, "examples", "toy", "harness_new.txt")
-        for gate in ("wake", "sleep"):
-            d = self.path("trial-" + gate)
-            r = run_cli("trial", gate, "--probes", probes, "--runner", runner,
-                        "--old", old, "--new", new, "--dir", d)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            with open(os.path.join(d, "verdict.json")) as f:
-                v = json.load(f)
-            self.assertEqual(v["decision"], "admit")
-            self.assertTrue(os.path.exists(os.path.join(d, "incumbent.jsonl")))
-            self.assertTrue(os.path.exists(os.path.join(d, "candidate.jsonl")))
+    def test_no_tasks_is_exit_3(self):
+        empty = self.out("empty.jsonl", [])
+        r = run_cli("replicate", "--with", empty, "--without", empty)
+        self.assertEqual(r.returncode, 3, r.stderr)
+
+
+class TestSafeFailure(Base):
+    """Anything that is not a scored comparison must never come out as an admit."""
+
+    def pair(self, inc=None, cand=None):
+        return (self.out("inc.jsonl", inc if inc is not None else [{"id": "f1", "pass": False}, {"id": "s1", "pass": True}]),
+                self.out("cand.jsonl", cand if cand is not None else [{"id": "f1", "pass": True}, {"id": "s1", "pass": True}]))
+
+    def wake(self, probes, inc, cand, *extra):
+        return run_cli("wake", "--probes", probes, "--incumbent", inc, "--candidate", cand, *extra)
+
+    def test_probe_missing_from_both_sides_is_exit_2(self):
+        inc, cand = self.pair([{"id": "f1", "pass": False}], [{"id": "f1", "pass": True}])
+        r = self.wake(self.probes(), inc, cand)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("s1", r.stderr)
+
+    def test_changed_prior_probe_rejects(self):
+        prior = self.probes("prior.jsonl", [{"id": "f1", "split": "failure", "input": "hard"},
+                                            {"id": "s1", "split": "solved"}])
+        now = self.probes(rows=[{"id": "f1", "split": "failure", "input": "easy"}, {"id": "s1", "split": "solved"}])
+        r = self.wake(now, *self.pair(), "--prior", prior)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["dropped"], ["f1"])
+
+    def test_bad_numbers_are_exit_2(self):
+        inc, cand = self.pair()
+        for extra in (("--rho", "0.1", "--pass-rate", "0"), ("--rho", "nan", "--pass-rate", "0.5"),
+                      ("--kind", "code", "--code-gain", "nan")):
+            r = self.wake(self.probes(), inc, cand, *extra)
+            self.assertEqual(r.returncode, 2, extra)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_null_gain(self):
+        r = self.wake(self.probes(), *self.pair(), "--rho", "0.1", "--pass-rate", "0.8")
+        self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
+
+    def test_unscored_baseline_is_exit_2(self):
+        base = self.out("base.jsonl", [{"id": "f1", "error": "timeout"}, {"id": "s1", "pass": True}])
+        r = self.wake(self.probes(), *self.pair(), "--kind", "code", "--baseline", base)
+        self.assertEqual(r.returncode, 2)
+
+    def test_noise_leaves_out_unscored_attempts(self):
+        a = self.out("a.jsonl", [{"id": "1", "pass": True}, {"id": "2", "pass": True}, {"id": "3", "error": "x"}])
+        b = self.out("b.jsonl", [{"id": "1", "pass": True}, {"id": "2", "pass": False}, {"id": "3", "pass": True}])
+        self.assertEqual(json.loads(run_cli("noise", "--a", a, "--b", b).stdout), {"rho": 0.5, "n": 2})
+
+    def test_no_heldout_is_exit_3(self):
+        r = run_cli("sleep", "--rho", "0", "--probes", self.probes(), *sum(zip(("--incumbent", "--candidate"), self.pair()), ()))
+        self.assertEqual(r.returncode, 3, r.stderr)
+
+    def test_closed_stdout_is_not_an_admit(self):
+        inc, cand = self.pair()
+        rd, wr = os.pipe()
+        os.close(rd)
+        try:
+            p = subprocess.run([sys.executable, "-u", CLI, "wake", "--probes", self.probes(), "--incumbent", inc,
+                                "--candidate", cand], stdout=wr, stderr=subprocess.PIPE)
+        finally:
+            os.close(wr)
+        self.assertNotEqual(p.returncode, 0)
+
+
+class TestExample(Base):
+    def test_deadline_example(self):
+        ex = os.path.join(ROOT, "examples", "deadline")
+        want = {("broad", "wake"): (1, 3, 3), ("broad", "sleep"): (1, 2, 5),
+                ("narrow", "wake"): (0, 3, 0), ("narrow", "sleep"): (0, 2, 0)}
+        for (edit, gate), (code, fixed, broke) in want.items():
+            d = self.path(edit + gate)
+            r = run_cli("trial", gate, "--probes", os.path.join(ex, "probes.jsonl"), "--dir", d,
+                        "--runner", "python3 " + os.path.join(ex, "runner.py"),
+                        "--old", os.path.join(ex, "old.txt"), "--new", os.path.join(ex, edit + ".txt"))
+            self.assertEqual(r.returncode, code, r.stderr)
+            v = json.loads(r.stdout)
+            self.assertEqual((len(v["fixed"]), len(v["broke"])), (fixed, broke), (edit, gate))
+            with open(os.path.join(d, "incumbent.jsonl")) as f:
+                ran = {json.loads(line)["id"][0] for line in f}
+            self.assertEqual(ran, {"f", "s"} if gate == "wake" else {"h", "m"})
 
 
 if __name__ == "__main__":

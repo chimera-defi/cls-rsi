@@ -109,6 +109,8 @@ def pairs_for(probes, inc, cand, splits):
             continue
         ri = sorted(r for (i, r) in inc if i == p["id"])
         rc = sorted(r for (i, r) in cand if i == p["id"])
+        if not ri and not rc:
+            raise CliError("no outcome for %s" % p["id"])
         if ri != rc:
             raise CliError("keys differ for %s" % p["id"])
         out += [(p, inc[(p["id"], r)], cand[(p["id"], r)]) for r in ri]
@@ -224,12 +226,21 @@ def _code_gain(inc, cand, baseline, pairs, use):
         for k in keys:
             if k not in base:
                 raise CliError("baseline missing %s#%d" % k)
-            bp += 1 if outcome_pass(base[k]) else 0
+            passed = outcome_pass(base[k])
+            if passed is None:
+                raise CliError("baseline has an unscored attempt: %s#%d" % k)
+            bp += passed
     else:
         bp = sum(1 for p, i, c in pairs if use(p, i, c) and outcome_pass(i))
     return (cp - bp) / len(keys) if keys else 0.0
 
 def cmd_wake(a):
+    if not math.isfinite(a.code_gain):
+        raise CliError("code gain must be a number")
+    if a.rho is not None and not 0 <= a.rho <= 1:
+        raise CliError("rho must be in [0, 1]")
+    if a.pass_rate is not None and not 0 < a.pass_rate < 1:
+        raise CliError("pass rate must be between 0 and 1")
     probes = load_probes(a.probes)
     inc = index_outcomes(load_jsonl(a.incumbent), a.incumbent)
     cand = index_outcomes(load_jsonl(a.candidate), a.candidate)
@@ -247,11 +258,11 @@ def cmd_wake(a):
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
     dropped = []
     if a.prior:
-        cur = {p["id"] for p in probes}
-        dropped = [p["id"] for p in load_probes(a.prior)
-                   if p["split"] in ("failure", "solved") and p["id"] not in cur]
+        cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
+        dropped = [p["id"] for p in load_probes(a.prior) if p["split"] in ("failure", "solved")
+                   and (p["id"] not in cur or cur[p["id"]]["input"] != p["input"])]
     if dropped:
-        v.update(decision="reject", reason="prior probes dropped: %s" % ",".join(dropped), dropped=dropped)
+        v.update(decision="reject", reason="prior probes dropped or changed: %s" % ",".join(dropped), dropped=dropped)
     elif errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
     elif net < 0:
@@ -276,19 +287,20 @@ def cmd_wake(a):
         v.update(decision="admit" if ok else "reject", reason=reason)
     return emit(v, a.out)
 
-def _rho(a_path, b_path):
+def noise(a_path, b_path):
     x = index_outcomes(load_jsonl(a_path), a_path)
     y = index_outcomes(load_jsonl(b_path), b_path)
-    keys = set(x) & set(y)
-    return (sum(1 for k in keys if outcome_pass(x[k]) != outcome_pass(y[k])) / len(keys)) if keys else 0.0
-
-def cmd_noise(a):
-    x = index_outcomes(load_jsonl(a.a), a.a)
-    y = index_outcomes(load_jsonl(a.b), a.b)
     if set(x) != set(y):
         raise CliError("runs cover different tasks")
-    dis = sum(1 for k in x if outcome_pass(x[k]) != outcome_pass(y[k]))
-    sys.stdout.write(json.dumps({"rho": dis / len(x) if x else 0.0, "n": len(x)}) + "\n")
+    both = [(outcome_pass(x[k]), outcome_pass(y[k])) for k in x]
+    both = [(p, q) for p, q in both if p is not None and q is not None]
+    if not both:
+        raise CliError("no task was scored in both runs")
+    return sum(p != q for p, q in both) / len(both), len(both)
+
+def cmd_noise(a):
+    rho, n = noise(a.a, a.b)
+    sys.stdout.write(json.dumps({"rho": rho, "n": n}) + "\n")
     return 0
 
 def cmd_sleep(a):
@@ -338,10 +350,10 @@ def cmd_sleep(a):
     if errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
     elif not pairs:
-        v.update(decision="reject", reason="no held-out tasks")
+        v.update(decision="inconclusive", reason="no held-out tasks")
     elif rejected:
         v.update(decision="reject", reason="source %s net %d below margin %d"
-                 % (rejected, sources[rejected]["net"], sources[rejected]["margin"]))
+                 % (rejected, sources[rejected]["net"], -sources[rejected]["margin"]))
     else:
         if a.mode == "promote":
             ok = net >= 0 or cheaper
@@ -374,6 +386,8 @@ def cmd_replicate(a):
          "inputs": {"with": sha(a.with_), "without": sha(a.without)}}
     if errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
+    elif not w:
+        v.update(decision="inconclusive", reason="no tasks")
     else:
         v.update(decision="admit" if net >= 1 else "reject",
                  reason="removing the skill loses net %d" % net)
@@ -383,8 +397,9 @@ def cmd_trial(a):
     os.makedirs(a.dir, exist_ok=True)
     incp, candp = os.path.join(a.dir, "incumbent.jsonl"), os.path.join(a.dir, "candidate.jsonl")
     verdp = os.path.join(a.dir, "verdict.json")
-    do_run(a.probes, a.old, a.runner, incp, None, a.reps, a.timeout)
-    do_run(a.probes, a.new, a.runner, candp, None, a.reps, a.timeout)
+    splits = ("failure", "solved") if a.gate == "wake" else ("heldout",)
+    do_run(a.probes, a.old, a.runner, incp, splits, a.reps, a.timeout)
+    do_run(a.probes, a.new, a.runner, candp, splits, a.reps, a.timeout)
     if a.gate == "wake":
         return cmd_wake(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, kind=a.kind,
                                            baseline=a.baseline, gmin=a.gmin, code_gain=a.code_gain,
@@ -392,8 +407,8 @@ def cmd_trial(a):
     rho = a.rho
     if rho is None:
         incp2 = os.path.join(a.dir, "incumbent2.jsonl")
-        do_run(a.probes, a.old, a.runner, incp2, None, a.reps, a.timeout)
-        rho = _rho(incp, incp2)
+        do_run(a.probes, a.old, a.runner, incp2, splits, a.reps, a.timeout)
+        rho = noise(incp, incp2)[0]
     return cmd_sleep(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, rho=rho,
                                         mode=a.mode, seen=a.seen, out=verdp))
 
@@ -457,11 +472,9 @@ def main(argv=None):
     a = parse(argv)
     try:
         return a.func(a)
-    except CliError as e:
-        sys.stderr.write(str(e) + "\n")
+    except (CliError, OSError, ValueError) as e:
+        sys.stderr.write("clsrsi: %s\n" % e)
         return 2
-    except BrokenPipeError:
-        return 0
 
 if __name__ == "__main__":
     sys.exit(main())

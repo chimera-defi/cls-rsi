@@ -1,0 +1,5 @@
+\bdeadline\b
+\bby (monday|tuesday|wednesday|thursday|friday)\b
+\bby (tomorrow|tonight|noon)\b
+\bbefore (noon|midnight)\b
+\bdue (on )?\d

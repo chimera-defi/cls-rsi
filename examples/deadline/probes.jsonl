@@ -1,0 +1,16 @@
+{"id":"f1","split":"failure","source":"chat","input":{"text":"Please send the draft by tomorrow","deadline":true}}
+{"id":"f2","split":"failure","source":"chat","input":{"text":"The invoice is due 5 March","deadline":true}}
+{"id":"f3","split":"failure","source":"chat","input":{"text":"I need the numbers before noon","deadline":true}}
+{"id":"s1","split":"solved","source":"chat","input":{"text":"Finish the slides by Friday","deadline":true}}
+{"id":"s2","split":"solved","source":"chat","input":{"text":"The deadline moved to May","deadline":true}}
+{"id":"s3","split":"solved","source":"chat","input":{"text":"This song was written by Tom","deadline":false}}
+{"id":"s4","split":"solved","source":"chat","input":{"text":"We met once before the conference","deadline":false}}
+{"id":"s5","split":"solved","source":"chat","input":{"text":"The delay was due to rain","deadline":false}}
+{"id":"h1","split":"heldout","source":"chat","input":{"text":"Return the form by tonight","deadline":true}}
+{"id":"h2","split":"heldout","source":"chat","input":{"text":"Rent is due on 1 June","deadline":true}}
+{"id":"h3","split":"heldout","source":"chat","input":{"text":"Stand by the door","deadline":false}}
+{"id":"h4","split":"heldout","source":"chat","input":{"text":"I have seen this before","deadline":false}}
+{"id":"m1","split":"heldout","source":"email","input":{"text":"Submit your review by Monday","deadline":true}}
+{"id":"m2","split":"heldout","source":"email","input":{"text":"The outage was caused by a bad cable","deadline":false}}
+{"id":"m3","split":"heldout","source":"email","input":{"text":"Sales fell due to the holiday","deadline":false}}
+{"id":"m4","split":"heldout","source":"email","input":{"text":"Read the notes before you reply","deadline":false}}
