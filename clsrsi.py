@@ -204,8 +204,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
         want = {p["id"] for p in tasks}
         for r in range(reps):
             ofile = os.path.join(td, "out%d.jsonl" % r)
-            env = {"CLSRSI_HARNESS": harness, "CLSRSI_PROBES": pfile, "CLSRSI_OUT": ofile,
-                   "PATH": os.environ.get("PATH") or os.defpath}
+            env = dict(os.environ, CLSRSI_HARNESS=harness, CLSRSI_PROBES=pfile, CLSRSI_OUT=ofile)
             parts = shlex.split(runner)
             if not parts:
                 raise CliError("empty runner")

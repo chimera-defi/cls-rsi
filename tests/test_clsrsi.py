@@ -385,6 +385,16 @@ class TestSafeFailure(Base):
         r = run_cli("sleep", "--rho", "0", "--probes", self.probes(), *sum(zip(("--incumbent", "--candidate"), self.pair()), ()))
         self.assertEqual(r.returncode, 3, r.stderr)
 
+    def test_no_scored_pairs_is_exit_3(self):
+        off = [{"id": "f1", "pass": True, "applied": False}, {"id": "s1", "pass": True, "applied": False}]
+        r = self.wake(self.probes(), *self.pair(cand=off), "--gmin", "0")
+        self.assertEqual(r.returncode, 3, r.stderr)
+
+    def test_empty_runner_is_exit_2(self):
+        r = run_cli("run", "--probes", self.probes(), "--harness", "h", "--runner", "", "--out", self.path("o.jsonl"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
     def test_tokens_out_of_range_is_exit_2_not_a_traceback(self):
         inc = self.out("inc.jsonl", [{"id": "f1", "pass": False, "tokens": 10 ** 400},
                                      {"id": "s1", "pass": True}])

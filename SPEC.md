@@ -51,6 +51,7 @@ uses only `failure` and `solved` tasks.
 - `--prior P0` is the probe file from before the edit. An edit may add probes, not remove or rewrite them: any `failure` or `solved` id in P0
   that is missing from P, or has a different `input` there, is a reject, listed in `dropped`. Without this an edit can pass by deleting the cases it breaks.
 - More broken than fixed is always a reject, even when a split is missing.
+- Otherwise inconclusive when no pair was scored (for example, a text edit that was `applied` nowhere).
 - Otherwise inconclusive when there is no `solved` task (nothing can be seen to break) or, for text and code, no `failure` task.
 - With `--rho R`, also report `null_gain`, the net gain an edit with no effect is expected to show because probes were picked by the incumbent's
   results: `(R/2) * (n_failure/(1-p) - n_solved/p)`, where `--pass-rate p` is the incumbent's overall pass rate. Reported, not gated. Needs both options.
