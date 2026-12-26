@@ -9,7 +9,8 @@
 task and counts what the edit **broke**, not just what it fixed. One Python file, standard library only.
 
 It is an independent implementation of the two gates in the paper [CLS-RSI](https://arxiv.org/abs/2612.35114) (arXiv 2612.35114). We are not its
-authors, and this is not their code (their [repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder README on 26 December 2026).
+authors, and this is not their code (their [repository](https://github.com/Azhou0/CLS-RSI) held only a placeholder README until they released
+their own implementation on 26 December 2026).
 Three things go beyond the paper and are ours: `--prior`, `--kind refactor` and a settable `--code-gain`.
 
 ## An edit it rejects
