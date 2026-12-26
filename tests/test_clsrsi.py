@@ -385,6 +385,13 @@ class TestSafeFailure(Base):
         r = run_cli("sleep", "--rho", "0", "--probes", self.probes(), *sum(zip(("--incumbent", "--candidate"), self.pair()), ()))
         self.assertEqual(r.returncode, 3, r.stderr)
 
+    def test_tokens_out_of_range_is_exit_2_not_a_traceback(self):
+        inc = self.out("inc.jsonl", [{"id": "f1", "pass": False, "tokens": 10 ** 400},
+                                     {"id": "s1", "pass": True}])
+        r = self.wake(self.probes(), inc, self.out("cand.jsonl", [{"id": "f1", "pass": True}, {"id": "s1", "pass": True}]))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
     def test_closed_stdout_is_not_an_admit(self):
         inc, cand = self.pair()
         rd, wr = os.pipe()

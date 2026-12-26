@@ -32,7 +32,7 @@ def loads(s):
 def load_jsonl(path):
     out = []
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 if not line.strip():
                     continue
@@ -96,9 +96,15 @@ def outcome_tokens(o):
     t = o.get("tokens")
     if t is None:
         return None
-    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t):
+    if isinstance(t, bool) or not isinstance(t, (int, float)):
         raise CliError("tokens must be a number")
-    return float(t)
+    try:
+        f = float(t)
+    except OverflowError:
+        raise CliError("tokens out of range")
+    if not math.isfinite(f) or f < 0:
+        raise CliError("tokens must be a finite non-negative number")
+    return f
 
 def pairs_for(probes, inc, cand, splits):
     pids = {p["id"] for p in probes}
@@ -153,10 +159,15 @@ def sha(path):
     return h.hexdigest()
 
 def atomic_write(path, text):
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)) or ".")
+    apath = os.path.abspath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(apath) or ".")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
+        try:
+            os.chmod(tmp, os.stat(apath).st_mode & 0o7777)
+        except OSError:
+            pass
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -170,10 +181,11 @@ def margin(rho, n):
 
 def emit(v, out):
     line = json.dumps(v, sort_keys=True)
-    sys.stdout.write(line + "\n")
+    code = {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
     if out:
         atomic_write(out, line + "\n")
-    return {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
+    sys.stdout.write(line + "\n")
+    return code
 
 def do_run(probes_path, harness, runner, out, splits, reps, timeout):
     probes = load_probes(probes_path)
@@ -192,9 +204,13 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
         want = {p["id"] for p in tasks}
         for r in range(reps):
             ofile = os.path.join(td, "out%d.jsonl" % r)
-            env = dict(os.environ, CLSRSI_HARNESS=harness, CLSRSI_PROBES=pfile, CLSRSI_OUT=ofile)
+            env = {"CLSRSI_HARNESS": harness, "CLSRSI_PROBES": pfile, "CLSRSI_OUT": ofile,
+                   "PATH": os.environ.get("PATH") or os.defpath}
+            parts = shlex.split(runner)
+            if not parts:
+                raise CliError("empty runner")
             try:
-                cp = subprocess.run(shlex.split(runner), env=env, timeout=timeout,
+                cp = subprocess.run(parts, env=env, stdin=subprocess.DEVNULL, timeout=timeout,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             except subprocess.TimeoutExpired:
                 raise CliError("runner timed out")
@@ -276,6 +292,8 @@ def cmd_wake(a):
         v.update(decision="reject", reason="prior probes dropped or changed: %s" % ",".join(dropped), dropped=dropped)
     elif errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
+    elif n == 0:
+        v.update(decision="inconclusive", reason="no scored pairs")
     elif net < 0:
         v.update(decision="reject", reason="net %d below zero" % net)
     elif n_solv == 0:
