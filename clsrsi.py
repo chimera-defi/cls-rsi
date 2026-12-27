@@ -232,8 +232,10 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     except OSError:
                         pass
 
+            deadline = None if timeout is None else time.monotonic() + timeout
             try:
-                cp.wait(timeout=timeout)
+                remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+                cp.wait(timeout=remaining)
             except subprocess.TimeoutExpired:
                 kill_group()
                 cp.wait()
@@ -245,7 +247,6 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 so.close(); se.close()
                 raise
             so.close(); se.close()
-            deadline = None if timeout is None else time.monotonic() + timeout
             while True:
                 try:
                     os.killpg(cp.pid, 0)
