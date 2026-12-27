@@ -167,6 +167,7 @@ def atomic_write(path, text):
             f.write(text)
         try:
             mode = os.stat(os.path.realpath(path)).st_mode & 0o777
+            mode |= 0o600
         except OSError:
             mode = None
         if mode is not None:
