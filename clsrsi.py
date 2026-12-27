@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 SPLITS = ("failure", "solved", "heldout")
 
@@ -160,16 +161,21 @@ def sha(path):
     return h.hexdigest()
 
 def atomic_write(path, text):
-    apath = os.path.abspath(path)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(apath) or ".")
+    target = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            os.chmod(tmp, os.stat(apath).st_mode & 0o7777)
+            mode = (os.stat(target).st_mode & 0o1777) | 0o400
         except OSError:
-            pass
-        os.replace(tmp, path)
+            mode = None
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
+        os.replace(tmp, target)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -190,6 +196,8 @@ def emit(v, out):
 
 def do_run(probes_path, harness, runner, out, splits, reps, timeout):
     probes = load_probes(probes_path)
+    if timeout is not None and (isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0):
+        raise CliError("timeout must be a finite positive number")
     bad = set(splits or ()) - set(SPLITS)
     if bad:
         raise CliError("unknown split: %s" % ",".join(sorted(bad)))
@@ -210,10 +218,16 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             if not parts:
                 raise CliError("empty runner")
             try:
+                so = tempfile.TemporaryFile()
+                se = tempfile.TemporaryFile()
+            except OSError as e:
+                raise CliError("runner failed: %s" % e)
+            try:
                 cp = subprocess.Popen(parts, env=env, stdin=subprocess.DEVNULL,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      stdout=so, stderr=se,
                                       start_new_session=True)
             except OSError as e:
+                so.close(); se.close()
                 raise CliError("runner failed: %s" % e)
 
             def kill_group():
@@ -225,16 +239,35 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     except OSError:
                         pass
 
+            deadline = None if timeout is None else time.monotonic() + timeout
             try:
-                cp.communicate(timeout=timeout)
+                remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+                cp.wait(timeout=remaining)
             except subprocess.TimeoutExpired:
                 kill_group()
                 cp.wait()
+                so.close(); se.close()
                 raise CliError("runner timed out")
+            except OverflowError:
+                kill_group()
+                cp.wait()
+                raise CliError("timeout out of range")
             except BaseException:
                 kill_group()
                 cp.wait()
+                so.close(); se.close()
                 raise
+            so.close(); se.close()
+            while True:
+                try:
+                    os.killpg(cp.pid, 0)
+                except OSError:
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    kill_group()
+                    cp.wait()
+                    raise CliError("runner timed out")
+                time.sleep(0.05)
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             if not os.path.exists(ofile):
@@ -520,7 +553,9 @@ def main(argv=None):
     a = parse(argv)
     try:
         return a.func(a)
-    except (CliError, OSError, ValueError) as e:
+    except KeyboardInterrupt:
+        return 130
+    except (CliError, OSError, ValueError, OverflowError) as e:
         sys.stderr.write("clsrsi: %s\n" % e)
         return 2
 
