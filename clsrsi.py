@@ -166,7 +166,7 @@ def atomic_write(path, text):
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            mode = os.stat(target).st_mode & 0o1777
+            mode = (os.stat(target).st_mode & 0o1777) | 0o400
         except OSError:
             mode = None
         if mode is not None:
