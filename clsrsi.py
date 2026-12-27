@@ -160,14 +160,13 @@ def sha(path):
     return h.hexdigest()
 
 def atomic_write(path, text):
-    apath = os.path.abspath(path)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(apath) or ".")
+    target = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            mode = os.stat(os.path.realpath(path)).st_mode & 0o777
-            mode |= 0o600
+            mode = os.stat(target).st_mode & 0o1777
         except OSError:
             mode = None
         if mode is not None:
@@ -175,7 +174,7 @@ def atomic_write(path, text):
                 os.chmod(tmp, mode)
             except OSError:
                 pass
-        os.replace(tmp, os.path.realpath(path))
+        os.replace(tmp, target)
     except BaseException:
         try:
             os.unlink(tmp)

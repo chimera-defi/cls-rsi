@@ -430,6 +430,46 @@ class TestSafeFailure(Base):
         self.assertNotEqual(p.returncode, 0)
 
 
+class TestAtomicWrite(Base):
+    def test_writes_through_symlink_in_target_directory(self):
+        os.mkdir(self.path("real"))
+        os.mkdir(self.path("links"))
+        target = self.path("real/verdict.json")
+        with open(target, "w") as f:
+            f.write("old")
+        os.chmod(target, 0o640)
+        link = self.path("links/verdict.json")
+        os.symlink(target, link)
+        seen = []
+        orig = tempfile.mkstemp
+
+        def spy(*a, **kw):
+            seen.append(kw.get("dir"))
+            return orig(*a, **kw)
+
+        tempfile.mkstemp = spy
+        try:
+            clsrsi.atomic_write(link, "new")
+        finally:
+            tempfile.mkstemp = orig
+        self.assertEqual(seen, [self.path("real")])
+        self.assertTrue(os.path.islink(link))
+        with open(target) as f:
+            self.assertEqual(f.read(), "new")
+        self.assertEqual(os.stat(target).st_mode & 0o7777, 0o640)
+
+    def test_keeps_read_only_and_sticky_without_setuid(self):
+        p = self.path("v.json")
+        with open(p, "w") as f:
+            f.write("old")
+        os.chmod(p, 0o400)
+        clsrsi.atomic_write(p, "new")
+        self.assertEqual(os.stat(p).st_mode & 0o7777, 0o400)
+        os.chmod(p, 0o5640)
+        clsrsi.atomic_write(p, "newer")
+        self.assertEqual(os.stat(p).st_mode & 0o7777, 0o1640)
+
+
 class TestExample(Base):
     def test_deadline_example(self):
         ex = os.path.join(ROOT, "examples", "deadline")
