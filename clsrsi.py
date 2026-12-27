@@ -195,6 +195,8 @@ def emit(v, out):
 
 def do_run(probes_path, harness, runner, out, splits, reps, timeout):
     probes = load_probes(probes_path)
+    if timeout is not None and (isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0):
+        raise CliError("timeout must be a finite positive number")
     bad = set(splits or ()) - set(SPLITS)
     if bad:
         raise CliError("unknown split: %s" % ",".join(sorted(bad)))
@@ -236,6 +238,10 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 kill_group()
                 cp.wait()
                 raise CliError("runner timed out")
+            except OverflowError:
+                kill_group()
+                cp.wait()
+                raise CliError("timeout out of range")
             except BaseException:
                 kill_group()
                 cp.wait()
@@ -525,7 +531,7 @@ def main(argv=None):
     a = parse(argv)
     try:
         return a.func(a)
-    except (CliError, OSError, ValueError) as e:
+    except (CliError, OSError, ValueError, OverflowError) as e:
         sys.stderr.write("clsrsi: %s\n" % e)
         return 2
 
