@@ -292,6 +292,22 @@ class TestRun(Base):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertFalse(os.path.exists(out))
 
+    def test_runner_timeout_kills_descendants(self):
+        import time
+        p = self._probe()
+        marker = self.path("marked")
+        child = ("import time; time.sleep(0.5); open(%r, 'w').write('x')" % marker)
+        body = ("import subprocess, time\n"
+                "subprocess.Popen([sys.executable, '-c', %r])\n"
+                "time.sleep(30)\n" % child)
+        runner = self.runner_script(body)
+        out = self.path("out.jsonl")
+        r = run_cli("run", "--probes", p, "--harness", "h", "--runner", "python3 " + runner,
+                    "--out", out, "--timeout", "0.2")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        time.sleep(0.7)
+        self.assertFalse(os.path.exists(marker))
+
 
 class TestReplicate(Base):
     def test_keeps_skill_when_removal_loses(self):
