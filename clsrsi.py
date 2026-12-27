@@ -532,6 +532,8 @@ def main(argv=None):
     a = parse(argv)
     try:
         return a.func(a)
+    except KeyboardInterrupt:
+        return 130
     except (CliError, OSError, ValueError, OverflowError) as e:
         sys.stderr.write("clsrsi: %s\n" % e)
         return 2
