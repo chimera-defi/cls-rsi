@@ -242,32 +242,26 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             deadline = None if timeout is None else time.monotonic() + timeout
             try:
                 remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
-                cp.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                kill_group()
-                cp.wait()
-                so.close(); se.close()
-                raise CliError("runner timed out")
-            except OverflowError:
-                kill_group()
-                cp.wait()
-                raise CliError("timeout out of range")
+                try:
+                    cp.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    raise CliError("runner timed out")
+                except OverflowError:
+                    raise CliError("timeout out of range")
+                while True:
+                    try:
+                        os.killpg(cp.pid, 0)
+                    except OSError:
+                        break
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise CliError("runner timed out")
+                    time.sleep(0.05)
             except BaseException:
                 kill_group()
                 cp.wait()
-                so.close(); se.close()
                 raise
-            so.close(); se.close()
-            while True:
-                try:
-                    os.killpg(cp.pid, 0)
-                except OSError:
-                    break
-                if deadline is not None and time.monotonic() >= deadline:
-                    kill_group()
-                    cp.wait()
-                    raise CliError("runner timed out")
-                time.sleep(0.05)
+            finally:
+                so.close(); se.close()
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             if not os.path.exists(ofile):
@@ -335,6 +329,8 @@ def cmd_wake(a):
          "fixed": fid(fixed), "broke": fid(broke), "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0,
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
+    if a.rho is not None and a.pass_rate is not None:
+        v["null_gain"] = (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
     dropped = []
     if a.prior:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
@@ -363,8 +359,6 @@ def cmd_wake(a):
             v["pass_gain"] = gain
             if gain < a.code_gain:
                 ok, reason = False, "pass gain %.4f below %.4f" % (gain, a.code_gain)
-        if a.rho is not None and a.pass_rate is not None:
-            v["null_gain"] = (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
         v.update(decision="admit" if ok else "reject", reason=reason)
     return emit(v, a.out)
 

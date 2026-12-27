@@ -308,6 +308,32 @@ class TestRun(Base):
         time.sleep(0.7)
         self.assertFalse(os.path.exists(marker))
 
+    def test_interrupt_while_awaiting_descendants_kills_group(self):
+        import signal, time
+        p = self._probe()
+        marker, ran = self.path("marked"), self.path("ran")
+        child = ("import time; time.sleep(1.5); open(%r, 'w').write('x')" % marker)
+        body = ("import subprocess, time\n"
+                "subprocess.Popen([sys.executable, '-c', %r])\n"
+                "open(os.environ['CLSRSI_OUT'], 'w').write(json.dumps({'id': 't1', 'pass': True}) + '\\n')\n"
+                "open(%r, 'w').write('x')\n" % (child, ran))
+        runner = self.runner_script(body)
+        out = self.path("out.jsonl")
+        proc = subprocess.Popen([sys.executable, "-u", CLI, "run", "--probes", p, "--harness", "h",
+                                 "--runner", "python3 " + runner, "--out", out],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for _ in range(150):
+            if os.path.exists(ran):
+                break
+            time.sleep(0.02)
+        self.assertTrue(os.path.exists(ran))
+        time.sleep(0.1)
+        proc.send_signal(signal.SIGINT)
+        proc.communicate(timeout=5)
+        self.assertEqual(proc.returncode, 130)
+        time.sleep(1.7)
+        self.assertFalse(os.path.exists(marker))
+
 
 class TestReplicate(Base):
     def test_keeps_skill_when_removal_loses(self):
@@ -385,6 +411,10 @@ class TestSafeFailure(Base):
 
     def test_null_gain(self):
         r = self.wake(self.probes(), *self.pair(), "--rho", "0.1", "--pass-rate", "0.8")
+        self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
+        loss = [{"id": "f1", "pass": False}, {"id": "s1", "pass": False}]
+        r = self.wake(self.probes(), *self.pair(cand=loss), "--rho", "0.1", "--pass-rate", "0.8")
+        self.assertEqual(r.returncode, 1, r.stderr)
         self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
 
     def test_unscored_baseline_is_exit_2(self):
