@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 SPLITS = ("failure", "solved", "heldout")
 
@@ -217,10 +218,16 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             if not parts:
                 raise CliError("empty runner")
             try:
+                so = tempfile.TemporaryFile()
+                se = tempfile.TemporaryFile()
+            except OSError as e:
+                raise CliError("runner failed: %s" % e)
+            try:
                 cp = subprocess.Popen(parts, env=env, stdin=subprocess.DEVNULL,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      stdout=so, stderr=se,
                                       start_new_session=True)
             except OSError as e:
+                so.close(); se.close()
                 raise CliError("runner failed: %s" % e)
 
             def kill_group():
@@ -232,11 +239,14 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     except OSError:
                         pass
 
+            deadline = None if timeout is None else time.monotonic() + timeout
             try:
-                cp.communicate(timeout=timeout)
+                remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+                cp.wait(timeout=remaining)
             except subprocess.TimeoutExpired:
                 kill_group()
                 cp.wait()
+                so.close(); se.close()
                 raise CliError("runner timed out")
             except OverflowError:
                 kill_group()
@@ -245,7 +255,19 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             except BaseException:
                 kill_group()
                 cp.wait()
+                so.close(); se.close()
                 raise
+            so.close(); se.close()
+            while True:
+                try:
+                    os.killpg(cp.pid, 0)
+                except OSError:
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    kill_group()
+                    cp.wait()
+                    raise CliError("runner timed out")
+                time.sleep(0.05)
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             if not os.path.exists(ofile):
