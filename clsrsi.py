@@ -335,6 +335,8 @@ def cmd_wake(a):
          "fixed": fid(fixed), "broke": fid(broke), "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0,
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
+    if a.rho is not None and a.pass_rate is not None:
+        v["null_gain"] = (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
     dropped = []
     if a.prior:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
@@ -363,8 +365,6 @@ def cmd_wake(a):
             v["pass_gain"] = gain
             if gain < a.code_gain:
                 ok, reason = False, "pass gain %.4f below %.4f" % (gain, a.code_gain)
-        if a.rho is not None and a.pass_rate is not None:
-            v["null_gain"] = (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
         v.update(decision="admit" if ok else "reject", reason=reason)
     return emit(v, a.out)
 

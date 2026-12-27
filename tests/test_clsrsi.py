@@ -386,6 +386,10 @@ class TestSafeFailure(Base):
     def test_null_gain(self):
         r = self.wake(self.probes(), *self.pair(), "--rho", "0.1", "--pass-rate", "0.8")
         self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
+        loss = [{"id": "f1", "pass": False}, {"id": "s1", "pass": False}]
+        r = self.wake(self.probes(), *self.pair(cand=loss), "--rho", "0.1", "--pass-rate", "0.8")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertAlmostEqual(json.loads(r.stdout)["null_gain"], 0.05 * (1 / 0.2 - 1 / 0.8))
 
     def test_unscored_baseline_is_exit_2(self):
         base = self.out("base.jsonl", [{"id": "f1", "error": "timeout"}, {"id": "s1", "pass": True}])
