@@ -166,10 +166,15 @@ def atomic_write(path, text):
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            os.chmod(tmp, os.stat(apath).st_mode & 0o7777)
+            mode = os.stat(os.path.realpath(path)).st_mode & 0o777
         except OSError:
-            pass
-        os.replace(tmp, path)
+            mode = None
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
+        os.replace(tmp, os.path.realpath(path))
     except BaseException:
         try:
             os.unlink(tmp)
