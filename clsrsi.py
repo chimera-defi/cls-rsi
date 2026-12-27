@@ -242,32 +242,26 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             deadline = None if timeout is None else time.monotonic() + timeout
             try:
                 remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
-                cp.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                kill_group()
-                cp.wait()
-                so.close(); se.close()
-                raise CliError("runner timed out")
-            except OverflowError:
-                kill_group()
-                cp.wait()
-                raise CliError("timeout out of range")
+                try:
+                    cp.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    raise CliError("runner timed out")
+                except OverflowError:
+                    raise CliError("timeout out of range")
+                while True:
+                    try:
+                        os.killpg(cp.pid, 0)
+                    except OSError:
+                        break
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise CliError("runner timed out")
+                    time.sleep(0.05)
             except BaseException:
                 kill_group()
                 cp.wait()
-                so.close(); se.close()
                 raise
-            so.close(); se.close()
-            while True:
-                try:
-                    os.killpg(cp.pid, 0)
-                except OSError:
-                    break
-                if deadline is not None and time.monotonic() >= deadline:
-                    kill_group()
-                    cp.wait()
-                    raise CliError("runner timed out")
-                time.sleep(0.05)
+            finally:
+                so.close(); se.close()
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             if not os.path.exists(ofile):
