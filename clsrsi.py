@@ -31,8 +31,14 @@ def _pairs(pairs):
 def _const(x):
     raise CliError("NaN is not allowed")
 
+def _float(s):
+    f = float(s)
+    if not math.isfinite(f):
+        raise CliError("number out of range")
+    return f
+
 def loads(s):
-    return json.loads(s, object_pairs_hook=_pairs, parse_constant=_const)
+    return json.loads(s, object_pairs_hook=_pairs, parse_constant=_const, parse_float=_float)
 
 def load_jsonl(path):
     out = []
@@ -95,6 +101,8 @@ def validate_outcome(o):
 
 def outcome_pass(o):
     if "error" in o:
+        if "pass" in o:
+            as_bool(o["pass"], "pass")
         return None
     if "pass" not in o:
         raise CliError("outcome %s missing pass" % o.get("id"))
@@ -173,7 +181,7 @@ def atomic_write(path, text):
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            mode = (os.stat(target).st_mode & 0o1777) | 0o400
+            mode = (os.stat(target).st_mode & 0o1777 & ~0o022) | 0o400
         except OSError:
             mode = None
         if mode is not None:
@@ -193,7 +201,7 @@ def margin(rho, n):
     return math.ceil(math.sqrt(rho * n) - 1e-9)
 
 def emit(v, out):
-    line = json.dumps(v, sort_keys=True)
+    line = json.dumps(v, sort_keys=True, allow_nan=False)
     code = {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
     if out:
         atomic_write(out, line + "\n")
@@ -255,12 +263,13 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     raise CliError("runner timed out")
                 except OverflowError:
                     raise CliError("timeout out of range")
+                group_deadline = deadline if deadline is not None else time.monotonic() + 60.0
                 while True:
                     try:
                         os.killpg(cp.pid, 0)
                     except OSError:
                         break
-                    if deadline is not None and time.monotonic() >= deadline:
+                    if time.monotonic() >= group_deadline:
                         kill_group()
                         cp.wait()
                         break
@@ -425,13 +434,17 @@ def cmd_sleep(a):
         if net_c < -m and rejected is None:
             rejected = s
     complete = bool(itok) and all(t is not None for t in itok + ctok)
-    cheaper = complete and (sum(ctok) / len(ctok)) <= (sum(itok) / len(itok))
+    def mean(xs):
+        hi = max(xs)
+        return 0.0 if hi == 0 else hi * (math.fsum(x / hi for x in xs) / len(xs))
+    imean = mean(itok) if complete else None
+    cmean = mean(ctok) if complete else None
+    cheaper = complete and cmean <= imean
     v = {"clsrsi": 1, "gate": "sleep", "mode": a.mode, "rho": a.rho, "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0, "sources": sources,
          "fixed": fid(fixed), "broke": fid(broke),
          "tokens": {"complete": complete, "cheaper": cheaper,
-                    "incumbent": (sum(itok) / len(itok)) if complete else None,
-                    "candidate": (sum(ctok) / len(ctok)) if complete else None},
+                    "incumbent": imean, "candidate": cmean},
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
     if errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)

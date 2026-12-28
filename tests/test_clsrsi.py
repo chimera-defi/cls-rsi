@@ -278,6 +278,19 @@ class TestRun(Base):
             self.assertEqual(json.load(f), {"id": "t1", "pass": True})
         self.assertEqual(r.returncode, 2, r.stderr)
 
+    def test_runner_invalid_pass_with_error_preserves_output(self):
+        runner = self.runner_script(
+            "with open(os.environ['CLSRSI_OUT'], 'w') as f:\n"
+            "    json.dump({'id': 't1', 'error': 'timeout', 'pass': 2}, f)\n"
+        )
+        out = self.out("out.jsonl", [{"id": "t1", "pass": True}])
+        r = run_cli("run", "--probes", self._probe(), "--harness", "h",
+                    "--runner", sys.executable + " " + runner, "--out", out)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        with open(out) as f:
+            self.assertEqual(json.load(f), {"id": "t1", "pass": True})
+
     def test_runner_skips_id_no_output(self):
         p = self._probe()
         body = ("out=open(os.environ['CLSRSI_OUT'],'w')\nout.write('')\n")
@@ -477,6 +490,21 @@ class TestSafeFailure(Base):
         r = run_cli("run", "--probes", self.probes(), "--harness", "h", "--runner", "", "--out", self.path("o.jsonl"))
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+    def test_nonfinite_json_numbers_are_rejected_and_never_emitted(self):
+        p = self.path("big.jsonl")
+        with open(p, "w") as f:
+            f.write('{"id": "f1", "split": "failure", "source": "default", "input": {"n": 1e9999}}\n')
+        r = self.wake(p, *self.pair())
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        rows = [{"id": i, "split": "heldout"} for i in ("h1", "h2")]
+        hp = self.probes("held.jsonl", rows)
+        huge = self.out("huge.jsonl", [{"id": r["id"], "pass": True, "tokens": 1e308} for r in rows])
+        r = run_cli("sleep", "--rho", "0", "--probes", hp, "--incumbent", huge, "--candidate", huge)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Infinity", r.stdout)
+        self.assertEqual(json.loads(r.stdout)["tokens"]["incumbent"], 1e308)
 
     def test_tokens_out_of_range_is_exit_2_not_a_traceback(self):
         inc = self.out("inc.jsonl", [{"id": "f1", "pass": False, "tokens": 10 ** 400},
