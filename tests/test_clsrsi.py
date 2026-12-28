@@ -450,6 +450,25 @@ class TestSafeFailure(Base):
         r = self.wake(self.probes(rows=rows(True)), *self.pair(), "--prior", self.probes("prior.jsonl", rows(1)))
         self.assertEqual(r.returncode, 1, r.stderr)
 
+    def test_extreme_numbers_never_overflow_the_verdict(self):
+        strict = lambda out: json.loads(out, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
+        probes = self.probes(rows=[{"id": "h1", "split": "heldout", "source": "x"},
+                                   {"id": "h2", "split": "heldout", "source": "x"}])
+        inc = self.out("hinc.jsonl", [{"id": "h1", "pass": True, "tokens": 1e308},
+                                      {"id": "h2", "pass": True, "tokens": 1e308}])
+        cand = self.out("hcand.jsonl", [{"id": "h1", "pass": True, "tokens": 1.5e308},
+                                        {"id": "h2", "pass": False, "tokens": 1.5e308}])
+        r = run_cli("sleep", "--rho", "1", "--mode", "promote", "--probes", probes,
+                    "--incumbent", inc, "--candidate", cand)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFalse(strict(r.stdout)["tokens"]["cheaper"])
+        r = self.wake(self.probes(), *self.pair(), "--rho", "0.5", "--pass-rate", "5e-324")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        r = self.wake(self.probes(), *self.pair(), "--rho", "0", "--pass-rate", "5e-324")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(strict(r.stdout)["null_gain"], 0.0)
+
     def test_rho_and_pass_rate_go_together(self):
         for extra in (("--rho", "0.1"), ("--pass-rate", "0.8")):
             self.assertEqual(self.wake(self.probes(), *self.pair(), *extra).returncode, 2, extra)
