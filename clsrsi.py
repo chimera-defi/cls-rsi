@@ -31,8 +31,14 @@ def _pairs(pairs):
 def _const(x):
     raise CliError("NaN is not allowed")
 
+def _float(s):
+    f = float(s)
+    if not math.isfinite(f):
+        raise CliError("number out of range")
+    return f
+
 def loads(s):
-    return json.loads(s, object_pairs_hook=_pairs, parse_constant=_const)
+    return json.loads(s, object_pairs_hook=_pairs, parse_constant=_const, parse_float=_float)
 
 def load_jsonl(path):
     out = []
@@ -193,7 +199,7 @@ def margin(rho, n):
     return math.ceil(math.sqrt(rho * n) - 1e-9)
 
 def emit(v, out):
-    line = json.dumps(v, sort_keys=True)
+    line = json.dumps(v, sort_keys=True, allow_nan=False)
     code = {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
     if out:
         atomic_write(out, line + "\n")
@@ -219,8 +225,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
         want = {p["id"] for p in tasks}
         for r in range(reps):
             ofile = os.path.join(td, "out%d.jsonl" % r)
-            env = {"CLSRSI_HARNESS": harness, "CLSRSI_PROBES": pfile, "CLSRSI_OUT": ofile,
-                   "PATH": os.environ.get("PATH") or os.defpath}
+            env = dict(os.environ, CLSRSI_HARNESS=harness, CLSRSI_PROBES=pfile, CLSRSI_OUT=ofile)
             parts = shlex.split(runner)
             if not parts:
                 raise CliError("empty runner")
@@ -427,13 +432,17 @@ def cmd_sleep(a):
         if net_c < -m and rejected is None:
             rejected = s
     complete = bool(itok) and all(t is not None for t in itok + ctok)
-    cheaper = complete and (sum(ctok) / len(ctok)) <= (sum(itok) / len(itok))
+    def mean(xs):
+        hi = max(xs)
+        return 0.0 if hi == 0 else hi * (math.fsum(x / hi for x in xs) / len(xs))
+    imean = mean(itok) if complete else None
+    cmean = mean(ctok) if complete else None
+    cheaper = complete and cmean <= imean
     v = {"clsrsi": 1, "gate": "sleep", "mode": a.mode, "rho": a.rho, "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0, "sources": sources,
          "fixed": fid(fixed), "broke": fid(broke),
          "tokens": {"complete": complete, "cheaper": cheaper,
-                    "incumbent": (sum(itok) / len(itok)) if complete else None,
-                    "candidate": (sum(ctok) / len(ctok)) if complete else None},
+                    "incumbent": imean, "candidate": cmean},
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
     if errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
