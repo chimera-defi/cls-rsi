@@ -200,6 +200,17 @@ def atomic_write(path, text):
 def margin(rho, n):
     return math.ceil(math.sqrt(rho * n) - 1e-9)
 
+def mean_tokens(tokens):
+    n = len(tokens)
+    try:
+        mean = math.fsum(t / n for t in tokens)
+    except OverflowError:
+        top = max(tokens)
+        mean = 0.0 if top == 0 else top * (math.fsum(t / top for t in tokens) / n)
+    if not math.isfinite(mean):
+        raise CliError("tokens out of range")
+    return mean
+
 def emit(v, out):
     line = json.dumps(v, sort_keys=True, allow_nan=False)
     code = {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
@@ -350,7 +361,10 @@ def cmd_wake(a):
          "negative_flip_rate": (len(broke) / n) if n else 0.0,
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
     if a.rho is not None and a.pass_rate is not None:
-        v["null_gain"] = (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
+        ng = 0.0 if a.rho == 0 else (a.rho / 2) * (n_fail / (1 - a.pass_rate) - n_solv / a.pass_rate)
+        if not math.isfinite(ng):
+            raise CliError("pass rate out of range for null_gain")
+        v["null_gain"] = ng
     dropped = []
     if a.prior:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
@@ -434,17 +448,18 @@ def cmd_sleep(a):
         if net_c < -m and rejected is None:
             rejected = s
     complete = bool(itok) and all(t is not None for t in itok + ctok)
-    def mean(xs):
-        hi = max(xs)
-        return 0.0 if hi == 0 else hi * (math.fsum(x / hi for x in xs) / len(xs))
-    imean = mean(itok) if complete else None
-    cmean = mean(ctok) if complete else None
-    cheaper = complete and cmean <= imean
+    if complete:
+        inc_mean, cand_mean = mean_tokens(itok), mean_tokens(ctok)
+        cheaper = cand_mean <= inc_mean
+    else:
+        inc_mean = cand_mean = None
+        cheaper = False
     v = {"clsrsi": 1, "gate": "sleep", "mode": a.mode, "rho": a.rho, "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0, "sources": sources,
          "fixed": fid(fixed), "broke": fid(broke),
          "tokens": {"complete": complete, "cheaper": cheaper,
-                    "incumbent": imean, "candidate": cmean},
+                    "incumbent": inc_mean,
+                    "candidate": cand_mean},
          "inputs": {"probes": sha(a.probes), "incumbent": sha(a.incumbent), "candidate": sha(a.candidate)}}
     if errors:
         v.update(decision="inconclusive", reason="errored tasks: %s" % ",".join(errors), errors=errors)
