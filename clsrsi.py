@@ -17,6 +17,9 @@ SPLITS = ("failure", "solved", "heldout")
 class CliError(Exception):
     pass
 
+def _terminated(signum, frame):
+    raise SystemExit(128 + signum)
+
 def _pairs(pairs):
     d = {}
     for k, v in pairs:
@@ -242,6 +245,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     except OSError:
                         pass
 
+            old_term = signal.signal(signal.SIGTERM, _terminated)
             deadline = None if timeout is None else time.monotonic() + timeout
             try:
                 remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
@@ -264,6 +268,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 cp.wait()
                 raise
             finally:
+                signal.signal(signal.SIGTERM, old_term)
                 so.close(); se.close()
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)

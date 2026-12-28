@@ -346,6 +346,31 @@ class TestRun(Base):
         time.sleep(1.7)
         self.assertFalse(os.path.exists(marker))
 
+    def test_sigterm_kills_runner_group(self):
+        import signal, time
+        p = self._probe()
+        marker, ran = self.path("marked"), self.path("ran")
+        child = ("import time; time.sleep(1.0); open(%r, 'w').write('x')" % marker)
+        body = ("import subprocess, time\n"
+                "subprocess.Popen([sys.executable, '-c', %r])\n"
+                "open(%r, 'w').write('x')\n"
+                "time.sleep(30)\n" % (child, ran))
+        runner = self.runner_script(body)
+        out = self.path("out.jsonl")
+        proc = subprocess.Popen([sys.executable, "-u", CLI, "run", "--probes", p, "--harness", "h",
+                                 "--runner", "python3 " + runner, "--out", out],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for _ in range(150):
+            if os.path.exists(ran):
+                break
+            time.sleep(0.02)
+        self.assertTrue(os.path.exists(ran))
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=5)
+        self.assertEqual(proc.returncode, 143)
+        time.sleep(1.2)
+        self.assertFalse(os.path.exists(marker))
+
 
 class TestReplicate(Base):
     def test_keeps_skill_when_removal_loses(self):
