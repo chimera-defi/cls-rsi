@@ -257,7 +257,9 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     except OSError:
                         break
                     if deadline is not None and time.monotonic() >= deadline:
-                        raise CliError("runner timed out")
+                        kill_group()
+                        cp.wait()
+                        break
                     time.sleep(0.05)
             except BaseException:
                 kill_group()
