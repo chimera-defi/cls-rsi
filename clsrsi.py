@@ -81,11 +81,14 @@ def index_outcomes(recs, path):
             raise CliError("%s: rep must be an int" % path)
         if (o["id"], rep) in idx:
             raise CliError("%s: duplicate outcome %s#%d" % (path, o["id"], rep))
-        outcome_pass(o)
-        outcome_tokens(o)
-        as_bool(o.get("applied", True), "applied")
+        validate_outcome(o)
         idx[(o["id"], rep)] = o
     return idx
+
+def validate_outcome(o):
+    outcome_pass(o)
+    outcome_tokens(o)
+    as_bool(o.get("applied", True), "applied")
 
 def outcome_pass(o):
     if "error" in o:
@@ -274,6 +277,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     raise CliError("runner output: unknown id %s" % o["id"])
                 if o["id"] in got:
                     raise CliError("runner output: duplicate id %s" % o["id"])
+                validate_outcome(o)
                 got.add(o["id"])
                 o["rep"] = r
                 merged.append(o)

@@ -266,6 +266,18 @@ class TestRun(Base):
             raws = "".join(json.loads(l)["raw"] for l in f if l.strip())
         self.assertNotIn("split", raws)
 
+    def test_runner_invalid_pass_preserves_output(self):
+        runner = self.runner_script(
+            "with open(os.environ['CLSRSI_OUT'], 'w') as f:\n"
+            "    json.dump({'id': 't1', 'pass': 2}, f)\n"
+        )
+        out = self.out("out.jsonl", [{"id": "t1", "pass": True}])
+        r = run_cli("run", "--probes", self._probe(), "--harness", "h",
+                    "--runner", sys.executable + " " + runner, "--out", out)
+        with open(out) as f:
+            self.assertEqual(json.load(f), {"id": "t1", "pass": True})
+        self.assertEqual(r.returncode, 2, r.stderr)
+
     def test_runner_skips_id_no_output(self):
         p = self._probe()
         body = ("out=open(os.environ['CLSRSI_OUT'],'w')\nout.write('')\n")
