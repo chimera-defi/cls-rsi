@@ -468,6 +468,13 @@ class TestSafeFailure(Base):
         r = self.wake(self.probes(), *self.pair(), "--rho", "0", "--pass-rate", "5e-324")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(strict(r.stdout)["null_gain"], 0.0)
+        ids = ["h1", "h2", "h3"]
+        probes = self.probes("m.jsonl", [{"id": i, "split": "heldout", "source": "x"} for i in ids])
+        out = self.out("m.jsonl.out", [{"id": i, "pass": True, "tokens": 1.7976931348623157e308} for i in ids])
+        r = run_cli("sleep", "--rho", "0", "--mode", "promote", "--probes", probes,
+                    "--incumbent", out, "--candidate", out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(strict(r.stdout)["tokens"]["cheaper"])
 
     def test_rho_and_pass_rate_go_together(self):
         for extra in (("--rho", "0.1"), ("--pass-rate", "0.8")):

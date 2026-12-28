@@ -202,7 +202,11 @@ def margin(rho, n):
 
 def mean_tokens(tokens):
     n = len(tokens)
-    mean = math.fsum(t / n for t in tokens)
+    try:
+        mean = math.fsum(t / n for t in tokens)
+    except OverflowError:
+        top = max(tokens)
+        mean = 0.0 if top == 0 else top * (math.fsum(t / top for t in tokens) / n)
     if not math.isfinite(mean):
         raise CliError("tokens out of range")
     return mean
