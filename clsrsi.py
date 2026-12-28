@@ -95,6 +95,8 @@ def validate_outcome(o):
 
 def outcome_pass(o):
     if "error" in o:
+        if "pass" in o:
+            as_bool(o["pass"], "pass")
         return None
     if "pass" not in o:
         raise CliError("outcome %s missing pass" % o.get("id"))
