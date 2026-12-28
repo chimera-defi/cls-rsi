@@ -173,7 +173,7 @@ def atomic_write(path, text):
         with os.fdopen(fd, "w") as f:
             f.write(text)
         try:
-            mode = (os.stat(target).st_mode & 0o1777) | 0o400
+            mode = (os.stat(target).st_mode & 0o1777 & ~0o022) | 0o400
         except OSError:
             mode = None
         if mode is not None:
@@ -219,7 +219,8 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
         want = {p["id"] for p in tasks}
         for r in range(reps):
             ofile = os.path.join(td, "out%d.jsonl" % r)
-            env = dict(os.environ, CLSRSI_HARNESS=harness, CLSRSI_PROBES=pfile, CLSRSI_OUT=ofile)
+            env = {"CLSRSI_HARNESS": harness, "CLSRSI_PROBES": pfile, "CLSRSI_OUT": ofile,
+                   "PATH": os.environ.get("PATH") or os.defpath}
             parts = shlex.split(runner)
             if not parts:
                 raise CliError("empty runner")
@@ -255,12 +256,13 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     raise CliError("runner timed out")
                 except OverflowError:
                     raise CliError("timeout out of range")
+                group_deadline = deadline if deadline is not None else time.monotonic() + 60.0
                 while True:
                     try:
                         os.killpg(cp.pid, 0)
                     except OSError:
                         break
-                    if deadline is not None and time.monotonic() >= deadline:
+                    if time.monotonic() >= group_deadline:
                         kill_group()
                         cp.wait()
                         break
