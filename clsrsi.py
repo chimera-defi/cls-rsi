@@ -305,6 +305,9 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 if o["id"] in got:
                     raise CliError("runner output: duplicate id %s" % o["id"])
                 validate_outcome(o)
+                rep = o.get("rep", 0)
+                if isinstance(rep, bool) or not isinstance(rep, int):
+                    raise CliError("runner output: rep must be an int")
                 got.add(o["id"])
                 o["rep"] = r
                 merged.append(o)
