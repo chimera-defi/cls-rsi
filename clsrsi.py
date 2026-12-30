@@ -526,7 +526,10 @@ def cmd_trial(a):
         if rho is None:
             incp2 = os.path.join(a.dir, "incumbent2.jsonl")
             do_run(a.probes, a.old, a.runner, incp2, splits, a.reps, a.timeout)
-            rho = noise(incp, incp2)[0]
+            try:
+                rho = noise(incp, incp2)[0]
+            except CliError:
+                rho = 0.0
         code = cmd_sleep(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, rho=rho,
                                             mode=a.mode, seen=a.seen, out=verdp))
     if a.out:
