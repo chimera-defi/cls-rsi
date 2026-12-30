@@ -421,6 +421,15 @@ class TestSafeFailure(Base):
         self.assertEqual(r.returncode, 2)
         self.assertIn("s1", r.stderr)
 
+    def test_empty_path_options_are_errors_not_skipped(self):
+        inc, cand = self.pair()
+        r = self.wake(self.probes(), inc, cand, "--prior", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        r = self.wake(self.probes(), inc, cand, "--kind", "code", "--baseline", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        r = self.wake(self.probes(), inc, cand, "--out", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
+
     def test_changed_prior_probe_rejects(self):
         prior = self.probes("prior.jsonl", [{"id": "f1", "split": "failure", "input": "hard"},
                                             {"id": "s1", "split": "solved"}])
