@@ -518,16 +518,22 @@ def cmd_trial(a):
     do_run(a.probes, a.old, a.runner, incp, splits, a.reps, a.timeout)
     do_run(a.probes, a.new, a.runner, candp, splits, a.reps, a.timeout)
     if a.gate == "wake":
-        return cmd_wake(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, kind=a.kind,
+        code = cmd_wake(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, kind=a.kind,
                                            baseline=a.baseline, gmin=a.gmin, code_gain=a.code_gain,
                                            prior=a.prior, rho=a.rho, pass_rate=a.pass_rate, out=verdp))
-    rho = a.rho
-    if rho is None:
-        incp2 = os.path.join(a.dir, "incumbent2.jsonl")
-        do_run(a.probes, a.old, a.runner, incp2, splits, a.reps, a.timeout)
-        rho = noise(incp, incp2)[0]
-    return cmd_sleep(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, rho=rho,
-                                        mode=a.mode, seen=a.seen, out=verdp))
+    else:
+        rho = a.rho
+        if rho is None:
+            incp2 = os.path.join(a.dir, "incumbent2.jsonl")
+            do_run(a.probes, a.old, a.runner, incp2, splits, a.reps, a.timeout)
+            rho = noise(incp, incp2)[0]
+        code = cmd_sleep(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, rho=rho,
+                                            mode=a.mode, seen=a.seen, out=verdp))
+    if a.out:
+        with open(verdp, encoding="utf-8") as f:
+            text = f.read()
+        atomic_write(a.out, text)
+    return code
 
 def _gate_args(p):
     p.add_argument("--kind", choices=("text", "code", "refactor"), default="text")
