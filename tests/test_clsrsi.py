@@ -608,6 +608,20 @@ class TestExample(Base):
                 ran = {json.loads(line)["id"][0] for line in f}
             self.assertEqual(ran, {"f", "s"} if gate == "wake" else {"h", "m"})
 
+    def test_trial_out_also_writes_the_verdict_there(self):
+        ex = os.path.join(ROOT, "examples", "deadline")
+        d, out = self.path("tout"), self.path("custom.json")
+        r = run_cli("trial", "wake", "--probes", os.path.join(ex, "probes.jsonl"), "--dir", d,
+                    "--runner", "python3 " + os.path.join(ex, "runner.py"),
+                    "--old", os.path.join(ex, "old.txt"), "--new", os.path.join(ex, "narrow.txt"),
+                    "--out", out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(out) as f:
+            verdict = json.load(f)
+        self.assertEqual(verdict["decision"], "admit")
+        with open(os.path.join(d, "verdict.json")) as f:
+            self.assertEqual(json.load(f), verdict)
+
 
 if __name__ == "__main__":
     unittest.main()
