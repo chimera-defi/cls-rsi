@@ -287,7 +287,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     raise CliError("runner timed out")
                 except OverflowError:
                     raise CliError("timeout out of range")
-                group_deadline = deadline if deadline is not None else time.monotonic() + 60.0
+                group_deadline = time.monotonic() + (60.0 if timeout is None else 5.0)
                 while True:
                     try:
                         os.killpg(cp.pid, 0)
