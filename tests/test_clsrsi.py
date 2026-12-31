@@ -308,6 +308,16 @@ class TestRun(Base):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertFalse(os.path.exists(out))
 
+    def test_runner_fifo_output_is_exit_2_not_a_hang(self):
+        runner = self.runner_script("os.mkfifo(os.environ['CLSRSI_OUT'])\n")
+        out = self.path("out.jsonl")
+        r = subprocess.run([sys.executable, CLI, "run", "--probes", self._probe(), "--harness", "h",
+                            "--runner", sys.executable + " " + runner, "--out", out, "--timeout", "0.2"],
+                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertFalse(os.path.exists(out))
+
     def test_runner_timeout_no_output(self):
         p = self._probe()
         runner = self.runner_script("import time\ntime.sleep(30)\n")
@@ -420,6 +430,15 @@ class TestSafeFailure(Base):
         r = self.wake(self.probes(), inc, cand)
         self.assertEqual(r.returncode, 2)
         self.assertIn("s1", r.stderr)
+
+    def test_empty_path_options_are_errors_not_skipped(self):
+        inc, cand = self.pair()
+        r = self.wake(self.probes(), inc, cand, "--prior", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        r = self.wake(self.probes(), inc, cand, "--kind", "code", "--baseline", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        r = self.wake(self.probes(), inc, cand, "--out", "")
+        self.assertEqual(r.returncode, 2, r.stderr)
 
     def test_changed_prior_probe_rejects(self):
         prior = self.probes("prior.jsonl", [{"id": "f1", "split": "failure", "input": "hard"},

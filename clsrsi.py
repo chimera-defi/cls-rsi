@@ -7,6 +7,7 @@ import math
 import os
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -214,7 +215,7 @@ def mean_tokens(tokens):
 def emit(v, out):
     line = json.dumps(v, sort_keys=True, allow_nan=False)
     code = {"admit": 0, "reject": 1, "inconclusive": 3}[v["decision"]]
-    if out:
+    if out is not None:
         atomic_write(out, line + "\n")
     sys.stdout.write(line + "\n")
     return code
@@ -294,8 +295,12 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 so.close(); se.close()
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
-            if not os.path.exists(ofile):
+            try:
+                mode = os.stat(ofile).st_mode
+            except OSError:
                 raise CliError("runner wrote no output")
+            if not stat.S_ISREG(mode):
+                raise CliError("runner output is not a regular file")
             got = set()
             for o in load_jsonl(ofile):
                 if not isinstance(o, dict) or not isinstance(o.get("id"), str):
@@ -322,7 +327,7 @@ def cmd_run(a):
 def _code_gain(pids, baseline, pairs, use):
     keys = [(p["id"], i.get("rep", 0)) for p, i, c in pairs if use(p, i, c)]
     cp = sum(1 for p, i, c in pairs if use(p, i, c) and outcome_pass(c))
-    if baseline:
+    if baseline is not None:
         base = index_outcomes(load_jsonl(baseline), baseline)
         extra = {i for i, _ in base} - pids
         if extra:
@@ -369,7 +374,7 @@ def cmd_wake(a):
             raise CliError("pass rate out of range for null_gain")
         v["null_gain"] = ng
     dropped = []
-    if a.prior:
+    if a.prior is not None:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
         dropped = [p["id"] for p in load_probes(a.prior) if p["split"] in ("failure", "solved")
                    and (p["id"] not in cur or canon(cur[p["id"]]["input"]) != canon(p["input"]))]
@@ -532,7 +537,7 @@ def cmd_trial(a):
                 rho = 0.0
         code = cmd_sleep(argparse.Namespace(probes=a.probes, incumbent=incp, candidate=candp, rho=rho,
                                             mode=a.mode, seen=a.seen, out=verdp))
-    if a.out:
+    if a.out is not None:
         with open(verdp, encoding="utf-8") as f:
             text = f.read()
         atomic_write(a.out, text)
