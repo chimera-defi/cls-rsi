@@ -7,6 +7,7 @@ import math
 import os
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -294,8 +295,12 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 so.close(); se.close()
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
-            if not os.path.exists(ofile):
+            try:
+                mode = os.stat(ofile).st_mode
+            except OSError:
                 raise CliError("runner wrote no output")
+            if not stat.S_ISREG(mode):
+                raise CliError("runner output is not a regular file")
             got = set()
             for o in load_jsonl(ofile):
                 if not isinstance(o, dict) or not isinstance(o.get("id"), str):
