@@ -546,6 +546,8 @@ def cmd_replicate(a):
     return emit(v, a.out)
 
 def cmd_trial(a):
+    if a.rho is not None and not (0 <= a.rho <= 1):
+        raise CliError("rho must be in [0, 1]")
     os.makedirs(a.dir, exist_ok=True)
     incp, candp = os.path.join(a.dir, "incumbent.jsonl"), os.path.join(a.dir, "candidate.jsonl")
     verdp = os.path.join(a.dir, "verdict.json")
