@@ -192,7 +192,9 @@ def atomic_write(path, text):
         try:
             mode = (os.stat(target).st_mode & 0o1777 & ~0o022) | 0o400
         except OSError:
-            mode = None
+            u = os.umask(0)
+            os.umask(u)
+            mode = (0o666 & ~u & ~0o022) | 0o400
         if mode is not None:
             try:
                 os.chmod(tmp, mode)
