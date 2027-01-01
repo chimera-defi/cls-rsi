@@ -465,6 +465,16 @@ class TestSafeFailure(Base):
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(json.loads(r.stdout)["dropped"], ["f1"])
 
+    def test_changed_prior_split_rejects(self):
+        prior = self.probes("prior.jsonl", [{"id": "f1", "split": "failure", "input": "hard"},
+                                            {"id": "s1", "split": "solved"}])
+        now = self.probes(rows=[{"id": "f1", "split": "solved", "input": "hard"},
+                                {"id": "s1", "split": "solved"}])
+        inc, cand = self.pair()
+        r = self.wake(now, inc, cand, "--prior", prior)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["dropped"], ["f1"])
+
     def test_bad_numbers_are_exit_2(self):
         inc, cand = self.pair()
         for extra in (("--rho", "0.1", "--pass-rate", "0"), ("--rho", "nan", "--pass-rate", "0.5"),
