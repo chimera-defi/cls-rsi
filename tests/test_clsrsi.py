@@ -318,6 +318,23 @@ class TestRun(Base):
         self.assertNotIn("Traceback", r.stderr)
         self.assertFalse(os.path.exists(out))
 
+    def test_runner_symlinked_output_is_exit_2_not_foreign_outcomes(self):
+        foreign = self.out("foreign.jsonl", [{"id": "t1", "pass": True}])
+        runner = self.runner_script(
+            "import os\n"
+            "p = os.environ['CLSRSI_OUT']\n"
+            "try:\n"
+            "    os.unlink(p)\n"
+            "except OSError:\n"
+            "    pass\n"
+            "os.symlink(%r, p)\n" % foreign)
+        out = self.path("out.jsonl")
+        r = run_cli("run", "--probes", self._probe(), "--harness", "h",
+                    "--runner", sys.executable + " " + runner, "--out", out)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertFalse(os.path.exists(out))
+
     def test_runner_timeout_no_output(self):
         p = self._probe()
         runner = self.runner_script("import time\ntime.sleep(30)\n")

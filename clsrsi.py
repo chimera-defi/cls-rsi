@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """clsrsi: decide whether a self-improvement loop may keep a harness edit."""
 import argparse
+import errno
 import hashlib
 import json
 import math
@@ -42,20 +43,27 @@ def loads(s):
     return json.loads(s, object_pairs_hook=_pairs, parse_constant=_const, parse_float=_float)
 
 def load_jsonl(path):
-    out = []
     try:
         with open(path, encoding="utf-8") as f:
-            for n, line in enumerate(f, 1):
-                if not line.strip():
-                    continue
-                try:
-                    out.append(loads(line))
-                except CliError:
-                    raise
-                except Exception as e:
-                    raise CliError("%s:%d: %s" % (path, n, e))
+            return _jsonl_recs(f, path)
     except OSError as e:
         raise CliError(str(e))
+
+def load_jsonl_fd(fd, path):
+    with os.fdopen(fd, "r", encoding="utf-8") as f:
+        return _jsonl_recs(f, path)
+
+def _jsonl_recs(f, path):
+    out = []
+    for n, line in enumerate(f, 1):
+        if not line.strip():
+            continue
+        try:
+            out.append(loads(line))
+        except CliError:
+            raise
+        except Exception as e:
+            raise CliError("%s:%d: %s" % (path, n, e))
     return out
 
 def as_bool(v, what):
@@ -184,7 +192,9 @@ def atomic_write(path, text):
         try:
             mode = (os.stat(target).st_mode & 0o1777 & ~0o022) | 0o400
         except OSError:
-            mode = None
+            u = os.umask(0)
+            os.umask(u)
+            mode = (0o666 & ~u & ~0o022) | 0o400
         if mode is not None:
             try:
                 os.chmod(tmp, mode)
@@ -239,6 +249,8 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
         want = {p["id"] for p in tasks}
         for r in range(reps):
             ofile = os.path.join(td, "out%d.jsonl" % r)
+            if os.path.lexists(ofile):
+                raise CliError("runner output already exists")
             env = dict(os.environ, CLSRSI_HARNESS=harness, CLSRSI_PROBES=pfile, CLSRSI_OUT=ofile)
             parts = shlex.split(runner)
             if not parts:
@@ -275,7 +287,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     raise CliError("runner timed out")
                 except OverflowError:
                     raise CliError("timeout out of range")
-                group_deadline = deadline if deadline is not None else time.monotonic() + 60.0
+                group_deadline = time.monotonic() + (60.0 if timeout is None else 5.0)
                 while True:
                     try:
                         os.killpg(cp.pid, 0)
@@ -296,13 +308,33 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
             if cp.returncode != 0:
                 raise CliError("runner exited %d" % cp.returncode)
             try:
-                mode = os.stat(ofile).st_mode
-            except OSError:
-                raise CliError("runner wrote no output")
-            if not stat.S_ISREG(mode):
+                st0 = os.lstat(ofile)
+            except OSError as e:
+                raise CliError("runner wrote no output" if e.errno == errno.ENOENT
+                              else "runner output is not a regular file")
+            if not stat.S_ISREG(st0.st_mode):
                 raise CliError("runner output is not a regular file")
+            try:
+                fd = os.open(ofile, os.O_RDONLY | os.O_NOFOLLOW)
+            except OSError as e:
+                raise CliError("runner wrote no output" if e.errno == errno.ENOENT
+                              else "runner output is not a regular file")
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    os.close(fd)
+                    raise CliError("runner output is not a regular file")
+                recs = load_jsonl_fd(fd, ofile)
+            except CliError:
+                raise
+            except BaseException:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise
             got = set()
-            for o in load_jsonl(ofile):
+            for o in recs:
                 if not isinstance(o, dict) or not isinstance(o.get("id"), str):
                     raise CliError("runner output: bad id")
                 if o["id"] not in want:
@@ -516,6 +548,8 @@ def cmd_replicate(a):
     return emit(v, a.out)
 
 def cmd_trial(a):
+    if a.rho is not None and not (0 <= a.rho <= 1):
+        raise CliError("rho must be in [0, 1]")
     os.makedirs(a.dir, exist_ok=True)
     incp, candp = os.path.join(a.dir, "incumbent.jsonl"), os.path.join(a.dir, "candidate.jsonl")
     verdp = os.path.join(a.dir, "verdict.json")
