@@ -360,6 +360,22 @@ class TestRun(Base):
         time.sleep(0.7)
         self.assertFalse(os.path.exists(marker))
 
+    def test_timeout_kills_double_forked_escapee(self):
+        import time
+        p = self._probe()
+        marker = self.path("escaped")
+        child = ("import time; time.sleep(1); open(%r, 'w').write('x')" % marker)
+        body = ("import subprocess, sys, time\n"
+                "subprocess.Popen(['setsid', sys.executable, '-c', %r], start_new_session=True)\n"
+                "time.sleep(30)\n" % child)
+        runner = self.runner_script(body)
+        out = self.path("out.jsonl")
+        r = run_cli("run", "--probes", p, "--harness", "h", "--runner", "python3 " + runner,
+                    "--out", out, "--timeout", "0.2")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        time.sleep(1.4)
+        self.assertFalse(os.path.exists(marker))
+
     def test_interrupt_while_awaiting_descendants_kills_group(self):
         import signal, time
         p = self._probe()
