@@ -396,6 +396,9 @@ def cmd_wake(a):
     net = len(fixed) - len(broke)
     n_fail = sum(1 for p, i, c in pairs if p["split"] == "failure")
     n_solv = sum(1 for p, i, c in pairs if p["split"] == "solved")
+    scored_solv = sum(1 for p, i, c in pairs
+                      if p["split"] == "solved" and outcome_pass(i) is not None
+                      and outcome_pass(c) is not None and use(p, i, c))
     v = {"clsrsi": 1, "gate": "wake", "kind": a.kind, "gmin": a.gmin, "code_gain": a.code_gain,
          "fixed": fid(fixed), "broke": fid(broke), "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0,
@@ -418,7 +421,7 @@ def cmd_wake(a):
         v.update(decision="inconclusive", reason="no scored pairs")
     elif net < 0:
         v.update(decision="reject", reason="net %d below zero" % net)
-    elif n_solv == 0:
+    elif scored_solv == 0:
         v.update(decision="inconclusive", reason="no solved tasks")
     elif a.kind in ("text", "code") and n_fail == 0:
         v.update(decision="inconclusive", reason="no failure tasks")

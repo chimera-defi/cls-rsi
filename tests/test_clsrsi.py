@@ -106,6 +106,17 @@ class TestWake(Base):
         self.assertEqual(rc.returncode, 0, rc.stderr)
         self.assertEqual(json.loads(rc.stdout)["net"], 1)
 
+    def test_text_wake_no_scored_solved_is_exit_3(self):
+        p = self.probes()
+        inc = self.out("inc.jsonl", [{"id": "f1", "pass": False}, {"id": "s1", "pass": True}])
+        cand = self.out("cand.jsonl", [
+            {"id": "f1", "pass": True},
+            {"id": "s1", "pass": True, "applied": False},
+        ])
+        r = run_cli("wake", "--probes", p, "--incumbent", inc, "--candidate", cand)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["decision"], "inconclusive")
+
     def test_prior_dropped_rejects(self):
         prior = self.probes(name="prior.jsonl", rows=[
             {"id": "f1", "split": "failure"},
