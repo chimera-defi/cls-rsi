@@ -14,6 +14,12 @@ import sys
 import tempfile
 import time
 
+try:
+    import ctypes
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+except OSError:
+    libc = None
+
 SPLITS = ("failure", "solved", "heldout")
 
 class CliError(Exception):
@@ -232,6 +238,11 @@ def emit(v, out):
 
 def do_run(probes_path, harness, runner, out, splits, reps, timeout):
     probes = load_probes(probes_path)
+    if libc is not None:
+        try:
+            libc.prctl(36, 1, 0, 0, 0)
+        except Exception:
+            pass
     if timeout is not None and (isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0):
         raise CliError("timeout must be a finite positive number")
     bad = set(splits or ()) - set(SPLITS)
@@ -268,7 +279,57 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                 so.close(); se.close()
                 raise CliError("runner failed: %s" % e)
 
+            try:
+                session = os.getsid(cp.pid)
+            except OSError:
+                session = cp.pid
+
+            def _stat_of(pid):
+                try:
+                    with open("/proc/%d/stat" % pid, "rb") as f:
+                        stat = f.read()
+                except OSError:
+                    return None
+                try:
+                    rest = stat[stat.rindex(b")") + 2:].split()
+                    return int(rest[1]), int(rest[2]), int(rest[3]), rest[19]
+                except (ValueError, IndexError):
+                    return None
+
+            def group_pids():
+                pids, front = {cp.pid}, [cp.pid]
+                snaps = {cp.pid: _stat_of(cp.pid)}
+                while front:
+                    nxt = []
+                    for ent in os.listdir("/proc"):
+                        if not ent.isdigit():
+                            continue
+                        pid = int(ent)
+                        if pid in pids:
+                            continue
+                        s = _stat_of(pid)
+                        if s is None:
+                            continue
+                        ppid, pgid, sid, _ = s
+                        if ppid in front or ppid == os.getpid() or pgid == cp.pid or sid == session:
+                            pids.add(pid)
+                            snaps[pid] = s
+                            nxt.append(pid)
+                    front = nxt
+                return snaps
+
             def kill_group():
+                snaps = group_pids()
+                for pid, s in snaps.items():
+                    if s is None:
+                        continue
+                    now = _stat_of(pid)
+                    if now is None or now[3] != s[3]:
+                        continue
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
                 try:
                     os.killpg(cp.pid, signal.SIGKILL)
                 except OSError:
@@ -292,6 +353,7 @@ def do_run(probes_path, harness, runner, out, splits, reps, timeout):
                     try:
                         os.killpg(cp.pid, 0)
                     except OSError:
+                        kill_group()
                         break
                     if time.monotonic() >= group_deadline:
                         kill_group()
@@ -396,6 +458,9 @@ def cmd_wake(a):
     net = len(fixed) - len(broke)
     n_fail = sum(1 for p, i, c in pairs if p["split"] == "failure")
     n_solv = sum(1 for p, i, c in pairs if p["split"] == "solved")
+    scored_solv = sum(1 for p, i, c in pairs
+                      if p["split"] == "solved" and outcome_pass(i) is not None
+                      and outcome_pass(c) is not None and use(p, i, c))
     v = {"clsrsi": 1, "gate": "wake", "kind": a.kind, "gmin": a.gmin, "code_gain": a.code_gain,
          "fixed": fid(fixed), "broke": fid(broke), "net": net, "n": n,
          "negative_flip_rate": (len(broke) / n) if n else 0.0,
@@ -419,7 +484,7 @@ def cmd_wake(a):
         v.update(decision="inconclusive", reason="no scored pairs")
     elif net < 0:
         v.update(decision="reject", reason="net %d below zero" % net)
-    elif n_solv == 0:
+    elif scored_solv == 0:
         v.update(decision="inconclusive", reason="no solved tasks")
     elif a.kind in ("text", "code") and n_fail == 0:
         v.update(decision="inconclusive", reason="no failure tasks")

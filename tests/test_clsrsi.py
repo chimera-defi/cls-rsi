@@ -106,6 +106,17 @@ class TestWake(Base):
         self.assertEqual(rc.returncode, 0, rc.stderr)
         self.assertEqual(json.loads(rc.stdout)["net"], 1)
 
+    def test_text_wake_no_scored_solved_is_exit_3(self):
+        p = self.probes()
+        inc = self.out("inc.jsonl", [{"id": "f1", "pass": False}, {"id": "s1", "pass": True}])
+        cand = self.out("cand.jsonl", [
+            {"id": "f1", "pass": True},
+            {"id": "s1", "pass": True, "applied": False},
+        ])
+        r = run_cli("wake", "--probes", p, "--incumbent", inc, "--candidate", cand)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["decision"], "inconclusive")
+
     def test_prior_dropped_rejects(self):
         prior = self.probes(name="prior.jsonl", rows=[
             {"id": "f1", "split": "failure"},
@@ -358,6 +369,22 @@ class TestRun(Base):
                     "--out", out, "--timeout", "0.2")
         self.assertEqual(r.returncode, 2, r.stderr)
         time.sleep(0.7)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_timeout_kills_double_forked_escapee(self):
+        import time
+        p = self._probe()
+        marker = self.path("escaped")
+        child = ("import time; time.sleep(1); open(%r, 'w').write('x')" % marker)
+        body = ("import subprocess, sys, time\n"
+                "subprocess.Popen(['setsid', sys.executable, '-c', %r], start_new_session=True)\n"
+                "time.sleep(30)\n" % child)
+        runner = self.runner_script(body)
+        out = self.path("out.jsonl")
+        r = run_cli("run", "--probes", p, "--harness", "h", "--runner", "python3 " + runner,
+                    "--out", out, "--timeout", "0.2")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        time.sleep(1.4)
         self.assertFalse(os.path.exists(marker))
 
     def test_interrupt_while_awaiting_descendants_kills_group(self):
