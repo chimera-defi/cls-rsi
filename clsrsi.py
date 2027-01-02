@@ -409,7 +409,8 @@ def cmd_wake(a):
     if a.prior is not None:
         cur = {p["id"]: p for p in probes if p["split"] in ("failure", "solved")}
         dropped = [p["id"] for p in load_probes(a.prior) if p["split"] in ("failure", "solved")
-                   and (p["id"] not in cur or canon(cur[p["id"]]["input"]) != canon(p["input"]))]
+                   and (p["id"] not in cur or cur[p["id"]]["split"] != p["split"]
+                        or canon(cur[p["id"]]["input"]) != canon(p["input"]))]
     if dropped:
         v.update(decision="reject", reason="prior probes dropped or changed: %s" % ",".join(dropped), dropped=dropped)
     elif errors:
